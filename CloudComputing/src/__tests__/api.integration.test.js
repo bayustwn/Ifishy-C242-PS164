@@ -59,10 +59,19 @@ afterAll(async () => {
 });
 
 describe('API integration', () => {
-  test('health endpoint is reachable', async () => {
+  test('health endpoint is reachable and checks database/redis', async () => {
+    const response = await fetch(`${baseUrl}/health`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      success: true,
+      data: { status: 'ok', database: 'up', redis: 'disabled' },
+    });
+  });
+
+  test('root welcome message', async () => {
     const response = await fetch(`${baseUrl}/`);
     expect(response.status).toBe(200);
-    expect(await response.text()).toContain('Ifihsy');
+    expect(await response.text()).toBe('Welcome to the Ifishy Backend API!');
   });
 
   test('browser origins are denied when CORS_ORIGINS is empty', async () => {
@@ -106,6 +115,46 @@ describe('API integration', () => {
     expect(unknown.data.error.message).toBe('Invalid credentials');
   });
 
+  test('duplicate registration returns 409 (email case-insensitive, username)', async () => {
+    const duplicateEmail = await request('POST', '/api/auth/register', {
+      body: { username: `${username}_other`, email: `  ${email.toUpperCase()} `, password, confirmPassword: password },
+    });
+    expect(duplicateEmail.status).toBe(409);
+    expect(duplicateEmail.data.error.code).toBe('CONFLICT');
+    expect(duplicateEmail.data.error.message).toBe('Email or username is already registered');
+
+    const duplicateUsername = await request('POST', '/api/auth/register', {
+      body: { username, email: `other-${Date.now()}@ifishy.test`, password, confirmPassword: password },
+    });
+    expect(duplicateUsername.status).toBe(409);
+    expect(duplicateUsername.data.error.code).toBe('CONFLICT');
+  });
+
+  test('login email is case-insensitive and trimmed', async () => {
+    const response = await request('POST', '/api/auth/login', {
+      body: { email: `  ${email.toUpperCase()} `, password },
+    });
+    expect(response.status).toBe(200);
+    expect(typeof response.data.data.token).toBe('string');
+  });
+
+  test('profile and dashboard are restricted to the authenticated user', async () => {
+    const ownProfile = await request('GET', `/api/auth/profile/${encodeURIComponent(email)}`, { auth: token });
+    expect(ownProfile.status).toBe(200);
+    expect(ownProfile.data.data.email).toBe(email);
+
+    const ownDashboard = await request('GET', `/api/auth/dashboard/${encodeURIComponent(email.toUpperCase())}`, { auth: token });
+    expect(ownDashboard.status).toBe(200);
+
+    const otherProfile = await request('GET', '/api/auth/profile/other@ifishy.test', { auth: token });
+    expect(otherProfile.status).toBe(403);
+    expect(otherProfile.data.error.code).toBe('FORBIDDEN');
+
+    const otherDashboard = await request('GET', '/api/auth/dashboard/other@ifishy.test', { auth: token });
+    expect(otherDashboard.status).toBe(403);
+    expect(otherDashboard.data.error.code).toBe('FORBIDDEN');
+  });
+
   test('seeded articles are returned with UUID ids and default pagination', async () => {
     const response = await request('GET', '/api/articles');
     expect(response.status).toBe(200);
@@ -126,6 +175,119 @@ describe('API integration', () => {
     });
     expect(response.status).toBe(400);
     expect(response.data.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  test('post rejects empty imageKey and scan validation enforces limits', async () => {
+    const emptyImageKey = await request('POST', '/api/community/posts', {
+      auth: token,
+      body: { title: 'T', content: 'C', imageKey: '' },
+    });
+    expect(emptyImageKey.status).toBe(400);
+    expect(emptyImageKey.data.error.message).toBe('Invalid imageKey');
+
+    const baseScan = {
+      imageKey: `scans/${userId}/a.jpg`,
+      disease: 'Argulus',
+      confidence: 0.9,
+      description: 'd',
+      treatment: 't',
+    };
+    const longDisease = await request('POST', '/api/auth/scan-history', {
+      auth: token,
+      body: { ...baseScan, disease: 'x'.repeat(151) },
+    });
+    expect(longDisease.status).toBe(400);
+    expect(longDisease.data.error.message).toBe('Nama penyakit terlalu panjang (maksimal 150 karakter).');
+
+    const badConfidence = await request('POST', '/api/auth/scan-history', {
+      auth: token,
+      body: { ...baseScan, confidence: 1.5 },
+    });
+    expect(badConfidence.status).toBe(400);
+    expect(badConfidence.data.error.message).toBe('Confidence harus antara 0 dan 1!');
+  });
+
+  test('missing resources return 404 on bookmarks and community interactions', async () => {
+    const missingId = '00000000-0000-4000-8000-000000000000';
+
+    const bookmark = await request('POST', '/api/bookmark', {
+      auth: token,
+      body: { itemId: missingId, type: 'post' },
+    });
+    expect(bookmark.status).toBe(404);
+    expect(bookmark.data.error.message).toBe('Item not found');
+
+    const share = await request('POST', `/api/community/posts/${missingId}/share`, { auth: token });
+    expect(share.status).toBe(404);
+    expect(share.data.error.message).toBe('Post not found');
+
+    const comment = await request('POST', `/api/community/posts/${missingId}/comments`, {
+      auth: token,
+      body: { content: 'x' },
+    });
+    expect(comment.status).toBe(404);
+    expect(comment.data.error.message).toBe('Post not found');
+
+    const upvote = await request('POST', `/api/community/posts/${missingId}/upvote`, { auth: token });
+    expect(upvote.status).toBe(404);
+    expect(upvote.data.error.message).toBe('Post not found');
+
+    const downvote = await request('POST', `/api/community/posts/${missingId}/downvote`, { auth: token });
+    expect(downvote.status).toBe(404);
+    expect(downvote.data.error.message).toBe('Post not found');
+
+    const reply = await request('POST', `/api/comments/${missingId}/reply`, {
+      auth: token,
+      body: { content: 'x' },
+    });
+    expect(reply.status).toBe(404);
+    expect(reply.data.error.message).toBe('Comment not found');
+
+    const like = await request('POST', `/api/comments/${missingId}/like`, { auth: token });
+    expect(like.status).toBe(404);
+    expect(like.data.error.message).toBe('Comment not found');
+  });
+
+  test('upload presign requires size and signs ContentLength', async () => {
+    const keys = ['R2_ACCOUNT_ID', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_BUCKET_PUBLIC', 'R2_PUBLIC_BASE_URL'];
+    const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+    Object.assign(process.env, {
+      R2_ACCOUNT_ID: 'test-account',
+      R2_ACCESS_KEY_ID: 'test-key',
+      R2_SECRET_ACCESS_KEY: 'test-secret',
+      R2_BUCKET_PUBLIC: 'test-bucket',
+      R2_PUBLIC_BASE_URL: 'https://media.example.com',
+    });
+
+    try {
+      const missingSize = await request('POST', '/api/auth/uploads/presign', {
+        auth: token,
+        body: { purpose: 'avatar', contentType: 'image/jpeg' },
+      });
+      expect(missingSize.status).toBe(400);
+      expect(missingSize.data.error.code).toBe('VALIDATION_ERROR');
+
+      const tooBig = await request('POST', '/api/auth/uploads/presign', {
+        auth: token,
+        body: { purpose: 'avatar', contentType: 'image/jpeg', size: 6 * 1024 * 1024 },
+      });
+      expect(tooBig.status).toBe(400);
+      expect(tooBig.data.error.message).toBe('size must not exceed 5 MB');
+
+      const valid = await request('POST', '/api/auth/uploads/presign', {
+        auth: token,
+        body: { purpose: 'avatar', contentType: 'image/jpeg', size: 1024 },
+      });
+      expect(valid.status).toBe(200);
+      expect(valid.data.data.key).toMatch(new RegExp(`^avatars/${userId}/[0-9a-f-]{36}\\.jpg$`));
+      expect(valid.data.data.uploadUrl).toMatch(/X-Amz-Signature=/i);
+      expect(valid.data.data.uploadUrl.toLowerCase()).toContain('content-length');
+    } finally {
+      for (const key of keys) {
+        if (previous[key] === undefined) delete process.env[key];
+        else process.env[key] = previous[key];
+      }
+    }
   });
 
   test('list endpoints default to 10 items and cap at 100', async () => {
@@ -193,6 +355,11 @@ describe('API integration', () => {
     const votes = await prisma.postVote.count({ where: { postId, userId } });
     expect(votes).toBe(1);
 
+    const detail = await request('GET', `/api/community/posts/${postId}`, { auth: token });
+    expect(detail.status).toBe(200);
+    expect(detail.data.data.voteCount).toBe(1);
+    expect(detail.data.data.voteStatus).toBe('upvote');
+
     const removed = await request('DELETE', `/api/community/posts/${postId}/upvote`, { auth: token });
     expect(removed.status).toBe(200);
 
@@ -227,12 +394,36 @@ describe('API integration', () => {
     expect(empty.data.data).toHaveLength(0);
   });
 
-  test('account deletion removes the user and invalidates login', async () => {
+  test('logout revokes only the presented token', async () => {
+    const login = await request('POST', '/api/auth/login', { body: { email: email.toUpperCase(), password } });
+    expect(login.status).toBe(200);
+    const tokenToRevoke = login.data.data.token;
+
+    const logout = await request('POST', '/api/auth/logout', { auth: tokenToRevoke });
+    expect(logout.status).toBe(200);
+
+    const rejected = await request('GET', `/api/auth/profile/${encodeURIComponent(email)}`, { auth: tokenToRevoke });
+    expect(rejected.status).toBe(401);
+    expect(rejected.data.error.code).toBe('INVALID_TOKEN');
+
+    const unauthenticatedLogout = await request('POST', '/api/auth/logout');
+    expect(unauthenticatedLogout.status).toBe(401);
+
+    const stillValid = await request('GET', `/api/auth/profile/${encodeURIComponent(email)}`, { auth: token });
+    expect(stillValid.status).toBe(200);
+  });
+
+  test('account deletion removes the user and invalidates existing tokens and login', async () => {
     const deleted = await request('DELETE', '/api/auth/delete', { auth: token });
     expect(deleted.status).toBe(200);
 
+    const oldToken = await request('GET', `/api/auth/profile/${encodeURIComponent(email)}`, { auth: token });
+    expect(oldToken.status).toBe(401);
+    expect(oldToken.data.error.code).toBe('INVALID_TOKEN');
+
     const login = await request('POST', '/api/auth/login', { body: { email, password } });
     expect(login.status).toBe(401);
+    expect(login.data.error.code).toBe('INVALID_CREDENTIALS');
 
     const remaining = await prisma.user.count({ where: { id: userId } });
     expect(remaining).toBe(0);

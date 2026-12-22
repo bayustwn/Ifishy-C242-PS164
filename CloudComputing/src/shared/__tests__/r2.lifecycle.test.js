@@ -73,10 +73,21 @@ describe('presignUpload', () => {
   test('scan memakai bucket privat', async () => {
     getSignedUrl.mockResolvedValue('https://upload.example/signed');
 
-    const result = await r2.presignUpload({ purpose: 'scan', contentType: 'image/jpeg', userId: USER_ID });
+    const result = await r2.presignUpload({ purpose: 'scan', contentType: 'image/jpeg', size: 1024, userId: USER_ID });
 
     expect(result.key).toMatch(new RegExp(`^scans/${USER_ID}/[0-9a-f-]{36}\\.jpg$`));
-    expect(getSignedUrl.mock.calls[0][1].input.Bucket).toBe('test-private-bucket');
+    expect(getSignedUrl.mock.calls[0][1].input).toEqual(expect.objectContaining({
+      Bucket: 'test-private-bucket',
+      ContentLength: 1024,
+      ContentType: 'image/jpeg',
+    }));
+  });
+
+  test('menolak size tidak valid atau melebihi batas purpose', async () => {
+    await expect(r2.presignUpload({ purpose: 'scan', contentType: 'image/jpeg', userId: USER_ID })).rejects.toThrow('Invalid upload size');
+    await expect(r2.presignUpload({ purpose: 'scan', contentType: 'image/jpeg', size: 0, userId: USER_ID })).rejects.toThrow('Invalid upload size');
+    await expect(r2.presignUpload({ purpose: 'scan', contentType: 'image/jpeg', size: 50 * 1024 * 1024, userId: USER_ID })).rejects.toThrow('Invalid upload size');
+    expect(getSignedUrl).not.toHaveBeenCalled();
   });
 });
 

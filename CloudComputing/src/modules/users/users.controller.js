@@ -2,6 +2,7 @@ const guard = require('../../shared/guard');
 const firstIssueMessage = require('../../shared/validation');
 const { ok, fail } = require('../../shared/response');
 const logger = require('../../shared/logger');
+const { normalizeEmail } = require('../../shared/normalize');
 const r2 = require('../../shared/r2');
 const usersService = require('./users.service');
 const { updateUserSchema, photoKeySchema, emailParamsSchema } = require('./users.schema');
@@ -26,6 +27,9 @@ const replacePhoto = async (userId, imageKey) => {
 
   return { url: await r2.resolveMediaUrl(imageKey) };
 };
+
+const isOwnProfile = (req, email) =>
+  Boolean(req.user?.email) && normalizeEmail(req.user.email) === normalizeEmail(email);
 
 const updateUser = guard('Error in updateUserProfile', 'Failed to update user profile', async (req, res) => {
   const parsed = updateUserSchema.safeParse(req.body ?? {});
@@ -91,6 +95,9 @@ const getDashboardData = guard('Error in getDashboardData', 'Failed to retrieve 
   if (!parsed.success) {
     return fail(res, 404, 'NOT_FOUND', 'User not found');
   }
+  if (!isOwnProfile(req, parsed.data.email)) {
+    return fail(res, 403, 'FORBIDDEN', 'You can only view your own profile');
+  }
 
   const data = await usersService.getDashboardByEmail(parsed.data.email);
   if (!data) {
@@ -104,6 +111,9 @@ const getUserProfile = guard('Error in getUserProfile', 'Failed to retrieve user
   const parsed = emailParamsSchema.safeParse(req.params);
   if (!parsed.success) {
     return fail(res, 404, 'NOT_FOUND', 'User not found');
+  }
+  if (!isOwnProfile(req, parsed.data.email)) {
+    return fail(res, 403, 'FORBIDDEN', 'You can only view your own profile');
   }
 
   const profile = await usersService.getProfileByEmail(parsed.data.email);

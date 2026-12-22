@@ -53,6 +53,16 @@ describe('addBookmark', () => {
     expect(bookmarkService.addBookmark).toHaveBeenCalledWith(USER_ID, { itemId: ITEM_ID, type: 'article' });
   });
 
+  test('service "not_found" → 404 "Item not found"', async () => {
+    bookmarkService.addBookmark.mockResolvedValue('not_found');
+
+    const res = await call(controller.addBookmark, { user: { id: USER_ID }, body: { itemId: ITEM_ID, type: 'article' } });
+
+    expect(res.statusCode).toBe(404);
+    expect(res.body.error.code).toBe('NOT_FOUND');
+    expect(res.body.error.message).toBe('Item not found');
+  });
+
   test('service "removed" → 200 (toggle off)', async () => {
     bookmarkService.addBookmark.mockResolvedValue('removed');
 

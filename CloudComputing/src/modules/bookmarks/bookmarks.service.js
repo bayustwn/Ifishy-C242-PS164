@@ -1,6 +1,18 @@
 const prisma = require('../../shared/prisma');
 const { sliceArgs } = require('../../shared/pagination');
 
+const itemExists = async (tx, type, itemId) => {
+  if (type === 'post') {
+    const post = await tx.post.findUnique({ where: { id: itemId }, select: { id: true } });
+    return Boolean(post);
+  }
+  if (type === 'article') {
+    const article = await tx.article.findUnique({ where: { id: itemId }, select: { id: true } });
+    return Boolean(article);
+  }
+  return false;
+};
+
 const addBookmark = async (userId, { itemId, type }) => {
   try {
     return await prisma.$transaction(async (tx) => {
@@ -13,11 +25,16 @@ const addBookmark = async (userId, { itemId, type }) => {
         return 'removed';
       }
 
+      if (!(await itemExists(tx, type, itemId))) {
+        return 'not_found';
+      }
+
       await tx.bookmark.create({ data: { userId, type, itemId } });
       return 'added';
     });
   } catch (error) {
     if (error.code === 'P2002') return 'added';
+    if (error.code === 'P2003') return 'not_found';
     throw error;
   }
 };

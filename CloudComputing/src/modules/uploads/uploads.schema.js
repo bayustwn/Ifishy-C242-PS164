@@ -1,12 +1,16 @@
 const { z } = require('zod');
 const { PURPOSES } = require('../../shared/r2');
+const { invalidTypeMessage } = require('../../shared/validation');
 
 const presignSchema = z
   .object({
     purpose: z.enum(Object.keys(PURPOSES)),
-    contentType: z.string({ required_error: 'contentType is required' }).min(1, 'contentType is required'),
+    contentType: z
+      .string({ error: invalidTypeMessage('contentType is required') })
+      .min(1, 'contentType is required')
+      .max(100, 'contentType is too long'),
     size: z.coerce
-      .number({ required_error: 'size is required' })
+      .number({ error: invalidTypeMessage('size is required') })
       .int()
       .positive({ message: 'size must be a positive number of bytes' }),
   })
@@ -29,7 +33,10 @@ const presignSchema = z
   });
 
 const keyBodySchema = z.object({
-  key: z.string({ required_error: 'key is required' }).min(1, 'key is required'),
+  key: z
+    .string({ error: invalidTypeMessage('key is required') })
+    .min(1, 'key is required')
+    .max(500, 'key is too long'),
 });
 
 module.exports = { presignSchema, keyBodySchema };

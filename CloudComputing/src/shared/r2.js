@@ -140,12 +140,18 @@ const publicUrl = (value) => {
   return base ? `${base}/${value}` : value;
 };
 
-const presignUpload = async ({ purpose, contentType, userId }) => {
+const presignUpload = async ({ purpose, contentType, size, userId }) => {
+  const policy = PURPOSES[purpose];
+  if (!policy) throw new Error(`Unsupported upload purpose: ${purpose}`);
+  if (!Number.isInteger(size) || size <= 0 || size > policy.maxSize) {
+    throw new Error('Invalid upload size');
+  }
   const key = buildKey(purpose, userId, contentType);
   const command = new PutObjectCommand({
     Bucket: bucketFor(purpose),
     Key: key,
     ContentType: contentType,
+    ContentLength: size,
   });
   const uploadUrl = await getSignedUrl(getClient(), command, { expiresIn: UPLOAD_URL_TTL });
   return {

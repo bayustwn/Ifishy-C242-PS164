@@ -90,11 +90,15 @@ describe('community.service', () => {
     });
     expect(prisma.share.groupBy).toHaveBeenCalledWith({ by: ['postId'], _count: { _all: true }, where: { postId: { in: [POST_ID] } } });
     expect(prisma.postVote.findMany).toHaveBeenCalledWith({ where: { userId: USER_ID, postId: { in: [POST_ID] } }, select: { postId: true, voteType: true } });
-    expect(prisma.comment.findMany).toHaveBeenCalledWith(expect.objectContaining({ orderBy: { createdAt: 'asc' } }));
+    expect(prisma.comment.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { postId: POST_ID },
+      orderBy: { createdAt: 'asc' },
+      take: service.COMMENT_PREVIEW_LIMIT,
+    }));
     expect(posts).toEqual([
       {
         id: POST_ID, title: 'T', content: 'C', image_url: 'x.png', created_at: d1, user_id: OTHER_USER_ID, username: 'bayu',
-        likeCount: 2, shareCount: 3, voteCount: 3, voteStatus: 'upvote',
+        likeCount: 2, shareCount: 3, voteCount: 3, voteStatus: 'upvote', commentCount: 1,
         comments: [{ id: COMMENT_ID, content: 'hai', created_at: d2, username: 'budi', post_id: POST_ID, timeSinceCommented: MINUTES_AGO }],
         timeSincePosted: MINUTES_AGO,
       },
@@ -113,7 +117,7 @@ describe('community.service', () => {
     expect(posts).toEqual([]);
   });
 
-  test('getPostById: likeCount = upvote, shareCount dari shares', async () => {
+  test('getPostById: likeCount = upvote, voteCount total, voteStatus user, shareCount dari shares', async () => {
     const d1 = toDate('2020-01-01T00:00:00Z');
     const d2 = toDate('2020-01-02T12:00:00Z');
     prisma.post.findFirst.mockResolvedValue({
@@ -122,18 +126,46 @@ describe('community.service', () => {
     prisma.comment.findMany.mockResolvedValue([
       { id: COMMENT_ID, content: 'hai', createdAt: d2, user: { username: 'budi' } },
     ]);
-    prisma.postVote.count.mockResolvedValue(3);
+    prisma.postVote.groupBy.mockResolvedValue([
+      { voteType: 'upvote', _count: { _all: 3 } },
+      { voteType: 'downvote', _count: { _all: 1 } },
+    ]);
+    prisma.postVote.findFirst.mockResolvedValue({ voteType: 'upvote' });
     prisma.share.count.mockResolvedValue(4);
 
-    const post = await service.getPostById(POST_ID_2);
+    const post = await service.getPostById(POST_ID_2, USER_ID);
 
-    expect(prisma.postVote.count).toHaveBeenCalledWith({ where: { postId: POST_ID_2, voteType: 'upvote' } });
+    expect(prisma.postVote.groupBy).toHaveBeenCalledWith({
+      by: ['voteType'],
+      _count: { _all: true },
+      where: { postId: POST_ID_2 },
+    });
+    expect(prisma.postVote.findFirst).toHaveBeenCalledWith({
+      where: { postId: POST_ID_2, userId: USER_ID },
+      select: { voteType: true },
+    });
     expect(prisma.share.count).toHaveBeenCalledWith({ where: { postId: POST_ID_2 } });
     expect(post).toEqual({
       id: POST_ID_2, title: 'T', content: 'C', image_url: null, created_at: d1, user_id: OTHER_USER_ID, username: 'bayu',
       comments: [{ id: COMMENT_ID, content: 'hai', created_at: d2, username: 'budi', timeSinceCommented: MINUTES_AGO }],
-      likeCount: 3, shareCount: 4, timeSincePosted: MINUTES_AGO,
+      likeCount: 3, shareCount: 4, voteCount: 4, voteStatus: 'upvote', commentCount: 1, timeSincePosted: MINUTES_AGO,
     });
+  });
+
+  test('getPostById tanpa userId: voteStatus null', async () => {
+    prisma.post.findFirst.mockResolvedValue({
+      id: POST_ID_2, title: 'T', content: 'C', imageUrl: null, createdAt: new Date(), userId: OTHER_USER_ID, user: { username: 'bayu' },
+    });
+    prisma.comment.findMany.mockResolvedValue([]);
+    prisma.postVote.groupBy.mockResolvedValue([]);
+    prisma.share.count.mockResolvedValue(0);
+
+    const post = await service.getPostById(POST_ID_2);
+
+    expect(prisma.postVote.findFirst).not.toHaveBeenCalled();
+    expect(post.voteStatus).toBeNull();
+    expect(post.voteCount).toBe(0);
+    expect(post.commentCount).toBe(0);
   });
 
   test('getPostById: post tidak ada → null', async () => {
@@ -255,18 +287,31 @@ describe('community.service', () => {
     expect(prisma.like.deleteMany).toHaveBeenCalledWith({ where: { commentId: COMMENT_ID, userId: USER_ID } });
   });
 
-  test('getLikedCommentsByUser: orderBy comment.createdAt desc, shape snake_case', async () => {
-    const d1 = toDate('2020-01-01T00:00:00Z');
+  test('getLikedCommentsByUser: orderBy comment.createdAt desc, shape snake_case, timeSinceLiked dari createdAt like', async () => {
+    const commentDate = toDate('2020-01-01T00:00:00Z');
+    const likeDate = toDate('2020-01-02T00:00:00Z');
     prisma.like.findMany.mockResolvedValue([
-      { comment: { id: COMMENT_ID, content: 'c', createdAt: d1, _count: { likes: 5 }, post: { id: POST_ID_3, title: 'PT' } } },
+      { createdAt: likeDate, comment: { id: COMMENT_ID, content: 'c', createdAt: commentDate, _count: { likes: 5 }, post: { id: POST_ID_3, title: 'PT' } } },
     ]);
 
     const liked = await service.getLikedCommentsByUser(USER_ID);
 
-    expect(prisma.like.findMany).toHaveBeenCalledWith(expect.objectContaining({ orderBy: { comment: { createdAt: 'desc' } } }));
+    expect(prisma.like.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      orderBy: { comment: { createdAt: 'desc' } },
+      select: expect.objectContaining({ createdAt: true }),
+    }));
     expect(liked).toEqual([
-      { id: COMMENT_ID, content: 'c', created_at: d1, like_count: 5, post_title: 'PT', post_id: POST_ID_3, timeSinceLiked: MINUTES_AGO },
+      { id: COMMENT_ID, content: 'c', created_at: commentDate, like_count: 5, post_title: 'PT', post_id: POST_ID_3, timeSinceLiked: MINUTES_AGO },
     ]);
+  });
+
+  test('minutesAgo: just now, 1 minute ago, clamp tanggal masa depan', () => {
+    const now = Date.now();
+    expect(service.minutesAgo(new Date(now - 20 * 1000))).toBe('just now');
+    expect(service.minutesAgo(new Date(now - 60 * 1000))).toBe('1 minute ago');
+    expect(service.minutesAgo(new Date(now - 5 * 60 * 1000))).toBe('5 minutes ago');
+    expect(service.minutesAgo(new Date(now + 60 * 60 * 1000))).toBe('just now');
+    expect(service.minutesAgo('bukan-tanggal')).toBe('just now');
   });
 
   test('addUpvoteToPost: duplikat upvote → already; ganti arah → hapus lama lalu insert; baru → insert', async () => {
@@ -292,6 +337,28 @@ describe('community.service', () => {
     expect(await service.addDownvoteToPost(POST_ID, USER_ID)).toBe('ok');
     expect(prisma.postVote.deleteMany).toHaveBeenCalledWith({ where: { postId: POST_ID, userId: USER_ID } });
     expect(prisma.postVote.create).toHaveBeenLastCalledWith({ data: { postId: POST_ID, userId: USER_ID, voteType: 'downvote' } });
+  });
+
+  test('FK error P2003 → sentinel not found pada share/comment/reply/like/vote', async () => {
+    const fkError = () => Object.assign(new Error('fk'), { code: 'P2003' });
+
+    prisma.share.findFirst.mockResolvedValue(null);
+    prisma.share.create.mockRejectedValueOnce(fkError());
+    expect(await service.addShareToPost(MISSING_ID, USER_ID)).toBe('post_not_found');
+
+    prisma.comment.create.mockRejectedValueOnce(fkError());
+    expect(await service.addComment(MISSING_ID, USER_ID, 'x')).toBe('post_not_found');
+
+    prisma.reply.create.mockRejectedValueOnce(fkError());
+    expect(await service.addReplyToComment(MISSING_ID, USER_ID, 'x')).toBe('comment_not_found');
+
+    prisma.like.findUnique.mockResolvedValueOnce(null);
+    prisma.like.create.mockRejectedValueOnce(fkError());
+    expect(await service.addLikeToComment(MISSING_ID, USER_ID)).toBe('comment_not_found');
+
+    prisma.postVote.findFirst.mockResolvedValueOnce(null);
+    prisma.postVote.create.mockRejectedValueOnce(fkError());
+    expect(await service.addUpvoteToPost(MISSING_ID, USER_ID)).toBe('post_not_found');
   });
 
   test('getVoteStatusById: vote tersimpan → type; tidak ada atau NaN → no vote', async () => {

@@ -1,5 +1,6 @@
 const logger = require('../shared/logger');
 const { fail } = require('../shared/response');
+const { mapError } = require('../shared/errors');
 
 const STATUS_CODES = {
   400: 'BAD_REQUEST',
@@ -7,7 +8,9 @@ const STATUS_CODES = {
   403: 'FORBIDDEN',
   404: 'NOT_FOUND',
   409: 'CONFLICT',
+  413: 'PAYLOAD_TOO_LARGE',
   429: 'TOO_MANY_REQUESTS',
+  503: 'SERVICE_UNAVAILABLE',
 };
 
 const notFound = (req, res) => {
@@ -21,17 +24,23 @@ const errorHandler = (err, req, res, next) => {
     return fail(res, 400, 'INVALID_JSON', 'Invalid JSON payload');
   }
 
-  if (err.name === 'MulterError') {
-    return fail(res, 400, 'UPLOAD_ERROR', err.message);
+  if (err.type === 'entity.too.large') {
+    return fail(res, 413, 'PAYLOAD_TOO_LARGE', 'Payload too large');
+  }
+
+  const mapped = mapError(err);
+  if (mapped) {
+    logger.warn({ err, method: req.method, url: req.originalUrl }, 'Request failed');
+    return fail(res, mapped.status, mapped.code, mapped.message);
   }
 
   const status = err.status || err.statusCode || 500;
-  logger.error({ err, method: req.method, url: req.originalUrl }, 'Request failed');
-
   if (status >= 500) {
-    return fail(res, status, 'INTERNAL_ERROR', 'Internal server error');
+    logger.error({ err, method: req.method, url: req.originalUrl }, 'Request failed');
+    return fail(res, status, status === 500 ? 'INTERNAL_ERROR' : (STATUS_CODES[status] || 'INTERNAL_ERROR'), 'Internal server error');
   }
 
+  logger.warn({ err, method: req.method, url: req.originalUrl }, 'Request failed');
   return fail(res, status, STATUS_CODES[status] || 'BAD_REQUEST', err.message);
 };
 

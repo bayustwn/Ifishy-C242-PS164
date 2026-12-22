@@ -90,7 +90,7 @@ const getPostById = guard('Error in getPostById', 'Failed to retrieve the post',
     return fail(res, 404, 'NOT_FOUND', 'Post not found');
   }
 
-  const post = await community.getPostById(id);
+  const post = await community.getPostById(id, req.user.id);
 
   if (!post) {
     return fail(res, 404, 'NOT_FOUND', 'Post not found');
@@ -108,6 +108,9 @@ const addShareToPost = guard('Error adding share to post', 'Failed to share post
 
   const result = await community.addShareToPost(postId, userId);
 
+  if (result === 'post_not_found') {
+    return fail(res, 404, 'NOT_FOUND', 'Post not found');
+  }
   if (result === 'already_shared') {
     return fail(res, 400, 'ALREADY_SHARED', 'You have already shared this post');
   }
@@ -128,7 +131,10 @@ const addComment = guard('Error in addComment', 'Failed to add comment', async (
     return fail(res, 400, 'VALIDATION_ERROR', firstIssueMessage(parsed));
   }
 
-  await community.addComment(postId, req.user.id, parsed.data.content);
+  const result = await community.addComment(postId, req.user.id, parsed.data.content);
+  if (result === 'post_not_found') {
+    return fail(res, 404, 'NOT_FOUND', 'Post not found');
+  }
 
   return ok(res, null, 'Comment added successfully!', 201);
 });
@@ -169,7 +175,10 @@ const addReplyToComment = guard('Error adding reply to comment', 'Failed to add 
     return fail(res, 404, 'NOT_FOUND', 'Comment not found');
   }
 
-  await community.addReplyToComment(req.params.commentId, req.user.id, parsed.data.content);
+  const result = await community.addReplyToComment(req.params.commentId, req.user.id, parsed.data.content);
+  if (result === 'comment_not_found') {
+    return fail(res, 404, 'NOT_FOUND', 'Comment not found');
+  }
 
   return ok(res, null, 'Reply added successfully', 201);
 });
@@ -180,6 +189,9 @@ const addLikeToComment = guard('Error adding like to comment', 'Failed to add li
   }
   const result = await community.addLikeToComment(req.params.commentId, req.user.id);
 
+  if (result === 'comment_not_found') {
+    return fail(res, 404, 'NOT_FOUND', 'Comment not found');
+  }
   if (result === 'already_liked') {
     return fail(res, 400, 'ALREADY_LIKED', 'You have already liked this comment');
   }
@@ -212,6 +224,9 @@ const addUpvoteToPost = guard('Error adding upvote', 'Failed to add upvote', asy
   }
   const result = await community.addUpvoteToPost(req.params.postId, req.user.id);
 
+  if (result === 'post_not_found') {
+    return fail(res, 404, 'NOT_FOUND', 'Post not found');
+  }
   if (result === 'already_upvoted') {
     return fail(res, 400, 'ALREADY_UPVOTED', 'You have already upvoted this post');
   }
@@ -225,6 +240,9 @@ const addDownvoteToPost = guard('Error adding downvote', 'Failed to add downvote
   }
   const result = await community.addDownvoteToPost(req.params.postId, req.user.id);
 
+  if (result === 'post_not_found') {
+    return fail(res, 404, 'NOT_FOUND', 'Post not found');
+  }
   if (result === 'already_downvoted') {
     return fail(res, 400, 'ALREADY_DOWNVOTED', 'You have already downvoted this post');
   }

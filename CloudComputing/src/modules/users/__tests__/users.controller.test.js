@@ -71,7 +71,7 @@ describe('updateUser', () => {
 
     const res = await call(controller.updateUser, {
       user: { id: USER_ID },
-      body: { password: 'salah', newPassword: 'baru123' },
+      body: { password: 'salah', newPassword: 'baru1234' },
     });
 
     expect(res.statusCode).toBe(400);
@@ -171,18 +171,85 @@ describe('getDashboardData / getUserProfile', () => {
   test('email tidak dikenal → 404 "User not found"', async () => {
     usersService.getDashboardByEmail.mockResolvedValue(null);
 
-    const res = await call(controller.getDashboardData, { params: { email: 'zz@t.loc' } });
+    const res = await call(controller.getDashboardData, {
+      user: { id: USER_ID, email: 'zz@t.loc' },
+      params: { email: 'zz@t.loc' },
+    });
 
     expect(res.statusCode).toBe(404);
     expect(res.body.error.message).toBe('User not found');
   });
 
-  test('ditemukan → 200 shape snake_case', async () => {
+  test('email akun lain → 403 tanpa query service', async () => {
+    const res = await call(controller.getDashboardData, {
+      user: { id: USER_ID, email: 'me@t.loc' },
+      params: { email: 'other@t.loc' },
+    });
+
+    expect(res.statusCode).toBe(403);
+    expect(res.body.error.code).toBe('FORBIDDEN');
+    expect(usersService.getDashboardByEmail).not.toHaveBeenCalled();
+
+    const profileRes = await call(controller.getUserProfile, {
+      user: { id: USER_ID, email: 'me@t.loc' },
+      params: { email: 'other@t.loc' },
+    });
+    expect(profileRes.statusCode).toBe(403);
+    expect(usersService.getProfileByEmail).not.toHaveBeenCalled();
+  });
+
+  test('email params tidak valid → 404 tanpa query service', async () => {
+    const res = await call(controller.getUserProfile, {
+      user: { id: USER_ID, email: 'me@t.loc' },
+      params: { email: 'bukan-email' },
+    });
+    expect(res.statusCode).toBe(404);
+    expect(usersService.getProfileByEmail).not.toHaveBeenCalled();
+  });
+
+  test('ditemukan → 200 shape snake_case (email case-insensitive)', async () => {
     usersService.getProfileByEmail.mockResolvedValue({ id: USER_ID, username: 'a', email: 'a@t.loc', profile_photo: 'p.jpg' });
 
-    const res = await call(controller.getUserProfile, { params: { email: 'a@t.loc' } });
+    const res = await call(controller.getUserProfile, {
+      user: { id: USER_ID, email: 'A@t.loc' },
+      params: { email: 'a@t.loc' },
+    });
 
     expect(res.statusCode).toBe(200);
     expect(res.body.data).toEqual({ id: USER_ID, username: 'a', email: 'a@t.loc', profile_photo: 'p.jpg' });
+  });
+
+  test('updateUser: email kosong ditolak 400', async () => {
+    const res = await call(controller.updateUser, {
+      user: { id: USER_ID },
+      body: { email: '' },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(usersService.updateUser).not.toHaveBeenCalled();
+  });
+
+  test('updateUser: password/newPassword string kosong dianggap tidak diubah', async () => {
+    usersService.updateUser.mockResolvedValue('ok');
+    const res = await call(controller.updateUser, {
+      user: { id: USER_ID },
+      body: { username: 'bayu', email: 'b@t.loc', password: '', newPassword: '' },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(usersService.updateUser).toHaveBeenCalledWith(USER_ID, {
+      username: 'bayu',
+      email: 'b@t.loc',
+      password: '',
+      newPassword: '',
+    });
+  });
+
+  test('updateUser: tanpa newPassword -> tidak ada error password required', async () => {
+    usersService.updateUser.mockResolvedValue('ok');
+    const res = await call(controller.updateUser, {
+      user: { id: USER_ID },
+      body: { email: 'B@T.LOC' },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(usersService.updateUser).toHaveBeenCalledWith(USER_ID, { email: 'b@t.loc' });
   });
 });

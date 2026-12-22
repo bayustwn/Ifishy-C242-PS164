@@ -3,6 +3,7 @@ const prisma = require('../../shared/prisma');
 const logger = require('../../shared/logger');
 const { publicUrl, deleteUserObjects } = require('../../shared/r2');
 const { isUuid } = require('../../shared/id');
+const { normalizeEmail } = require('../../shared/normalize');
 
 const toProfileRow = ({ id, username, email, profilePhoto }) => ({
   id,
@@ -28,12 +29,13 @@ const updateUser = async (userId, { username, email, password, newPassword }) =>
       where: { id: userId },
       data: {
         username: username || user.username,
-        email: email || user.email,
+        email: normalizeEmail(email) || user.email,
         password: nextPassword,
       },
     });
   } catch (error) {
     if (error.code === 'P2002') return 'conflict';
+    if (error.code === 'P2025') return 'not_found';
     throw error;
   }
 
@@ -59,13 +61,20 @@ const replaceProfilePhoto = async (userId, photoUrl) => {
   });
   if (!user) return null;
 
-  await prisma.user.update({ where: { id: userId }, data: { profilePhoto: photoUrl } });
+  try {
+    await prisma.user.update({ where: { id: userId }, data: { profilePhoto: photoUrl } });
+  } catch (error) {
+    if (error.code === 'P2025') return null;
+    throw error;
+  }
   return user.profilePhoto;
 };
 
 const getDashboardByEmail = async (email) => {
+  const normalized = normalizeEmail(email);
+  if (!normalized) return null;
   const user = await prisma.user.findUnique({
-    where: { email: typeof email === 'string' ? email : '' },
+    where: { email: normalized },
     select: { id: true, username: true, email: true, profilePhoto: true },
   });
   return user ? toProfileRow(user) : null;

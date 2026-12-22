@@ -11,6 +11,9 @@ const addBookmark = guard('Error handling bookmark', 'Failed to handle bookmark'
   }
 
   const outcome = await bookmarkService.addBookmark(req.user.id, parsed.data);
+  if (outcome === 'not_found') {
+    return fail(res, 404, 'NOT_FOUND', 'Item not found');
+  }
   if (outcome === 'removed') {
     return ok(res, null, 'Bookmark removed successfully');
   }

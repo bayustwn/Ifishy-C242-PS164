@@ -50,6 +50,15 @@ describe('community.controller', () => {
     expect(service.createPost).toHaveBeenLastCalledWith(USER_ID, { title: 'T', content: 'C' }, POST_KEY);
   });
 
+  test('createPost: imageKey kosong ditolak 400', async () => {
+    const res = makeRes();
+    await controller.createPost(req({ body: { title: 'T', content: 'C', imageKey: '' } }), res);
+
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.json).toHaveBeenCalledWith({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Invalid imageKey' } });
+    expect(service.createPost).not.toHaveBeenCalled();
+  });
+
   test('createPost: imageKey milik user lain → 400 tanpa memanggil service', async () => {
     const res = makeRes();
 
@@ -168,7 +177,7 @@ describe('community.controller', () => {
     service.getPostById.mockResolvedValueOnce(null);
     res = makeRes();
     await controller.getPostById(req({ params: { id: POST_ID } }), res);
-    expect(service.getPostById).toHaveBeenCalledWith(POST_ID);
+    expect(service.getPostById).toHaveBeenCalledWith(POST_ID, USER_ID);
     expect(res.status).toHaveBeenCalledWith(404);
 
     service.getPostById.mockResolvedValueOnce({ id: POST_ID });
@@ -385,5 +394,43 @@ describe('community.controller', () => {
     await controller.removeDownvoteFromPost(req({ params: { postId: POST_ID } }), res);
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith({ success: true, data: null, message: 'Downvote removed from post successfully' });
+  });
+
+  test('sentinel resource tidak ditemukan → 404 pada share/comment/reply/like/vote', async () => {
+    service.addShareToPost.mockResolvedValueOnce('post_not_found');
+    let res = makeRes();
+    await controller.addShareToPost(req({ params: { postId: POST_ID } }), res);
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(res.json).toHaveBeenCalledWith({ success: false, error: { code: 'NOT_FOUND', message: 'Post not found' } });
+
+    service.addComment.mockResolvedValueOnce('post_not_found');
+    res = makeRes();
+    await controller.addComment(req({ params: { postId: POST_ID }, body: { content: 'x' } }), res);
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(res.json).toHaveBeenCalledWith({ success: false, error: { code: 'NOT_FOUND', message: 'Post not found' } });
+
+    service.addReplyToComment.mockResolvedValueOnce('comment_not_found');
+    res = makeRes();
+    await controller.addReplyToComment(req({ params: { commentId: COMMENT_ID }, body: { content: 'r' } }), res);
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(res.json).toHaveBeenCalledWith({ success: false, error: { code: 'NOT_FOUND', message: 'Comment not found' } });
+
+    service.addLikeToComment.mockResolvedValueOnce('comment_not_found');
+    res = makeRes();
+    await controller.addLikeToComment(req({ params: { commentId: COMMENT_ID } }), res);
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(res.json).toHaveBeenCalledWith({ success: false, error: { code: 'NOT_FOUND', message: 'Comment not found' } });
+
+    service.addUpvoteToPost.mockResolvedValueOnce('post_not_found');
+    res = makeRes();
+    await controller.addUpvoteToPost(req({ params: { postId: POST_ID } }), res);
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(res.json).toHaveBeenCalledWith({ success: false, error: { code: 'NOT_FOUND', message: 'Post not found' } });
+
+    service.addDownvoteToPost.mockResolvedValueOnce('post_not_found');
+    res = makeRes();
+    await controller.addDownvoteToPost(req({ params: { postId: POST_ID } }), res);
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(res.json).toHaveBeenCalledWith({ success: false, error: { code: 'NOT_FOUND', message: 'Post not found' } });
   });
 });

@@ -1,35 +1,38 @@
-const { SignJWT } = require('jose');
 const bcrypt = require('bcrypt');
 const prisma = require('../../shared/prisma');
+const { signToken } = require('../../shared/token');
+const { normalizeEmail } = require('../../shared/normalize');
 
-const encoder = new TextEncoder();
+// Bcrypt hash for a dummy password, used to keep login timing similar when email is unknown.
+const DUMMY_PASSWORD_HASH = '$2b$10$Xhw7nwFkzMoOsaZz5auko.5jLSmsSHkilOadWOiAUcuA6SxE2cbo2';
 
-const signJwt = async (payload) => {
-  const jwtSecret = process.env.JWT_SECRET;
-  if (!jwtSecret) throw new Error('JWT_SECRET is missing');
-
-  return new SignJWT(payload)
-    .setProtectedHeader({ alg: 'HS256' })
-    .setIssuedAt()
-    .setExpirationTime('2d')
-    .sign(encoder.encode(jwtSecret));
-};
+const signJwt = (payload) => signToken(payload);
 
 const registerUser = async ({ username, email, password }) => {
   const hashedPassword = await bcrypt.hash(password, 10);
-  const user = await prisma.user.create({ data: { username, email, password: hashedPassword } });
-
-  return { id: user.id, username, email };
+  try {
+    const user = await prisma.user.create({
+      data: { username, email: normalizeEmail(email), password: hashedPassword },
+    });
+    return { id: user.id, username: user.username, email: user.email };
+  } catch (error) {
+    if (error.code === 'P2002') return 'conflict';
+    throw error;
+  }
 };
 
 const findUserByEmail = (email) => {
-  if (typeof email !== 'string' || !email) return null;
-  return prisma.user.findUnique({ where: { email } });
+  const normalized = normalizeEmail(email);
+  if (!normalized) return null;
+  return prisma.user.findUnique({ where: { email: normalized } });
 };
 
 const loginUser = async ({ email, password }) => {
   const user = await findUserByEmail(email);
-  if (!user) return 'not_found';
+  if (!user) {
+    await bcrypt.compare(password ?? '', DUMMY_PASSWORD_HASH);
+    return 'not_found';
+  }
 
   const isPasswordValid = await bcrypt.compare(password ?? '', user.password);
   if (!isPasswordValid) return 'invalid';

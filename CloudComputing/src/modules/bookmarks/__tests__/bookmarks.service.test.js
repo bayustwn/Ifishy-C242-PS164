@@ -31,15 +31,35 @@ beforeEach(() => {
 });
 
 describe('addBookmark (toggle)', () => {
-  test('belum ada → insert → "added"', async () => {
+  test('belum ada → item ada → insert → "added"', async () => {
     mockPrisma.bookmark.findFirst.mockResolvedValue(null);
+    mockPrisma.article.findUnique.mockResolvedValue({ id: ITEM_ID });
     mockPrisma.bookmark.create.mockResolvedValue({});
 
     const outcome = await bookmarkService.addBookmark(USER_ID, { itemId: ITEM_ID, type: 'article' });
 
     expect(outcome).toBe('added');
+    expect(mockPrisma.article.findUnique).toHaveBeenCalledWith({ where: { id: ITEM_ID }, select: { id: true } });
     expect(mockPrisma.bookmark.create).toHaveBeenCalledWith({ data: { userId: USER_ID, type: 'article', itemId: ITEM_ID } });
     expect(mockPrisma.bookmark.delete).not.toHaveBeenCalled();
+  });
+
+  test('item tidak ada → "not_found" tanpa insert', async () => {
+    mockPrisma.bookmark.findFirst.mockResolvedValue(null);
+    mockPrisma.post.findUnique.mockResolvedValue(null);
+
+    const outcome = await bookmarkService.addBookmark(USER_ID, { itemId: ITEM_ID, type: 'post' });
+
+    expect(outcome).toBe('not_found');
+    expect(mockPrisma.bookmark.create).not.toHaveBeenCalled();
+  });
+
+  test('FK error P2003 → "not_found"', async () => {
+    mockPrisma.bookmark.findFirst.mockResolvedValue(null);
+    mockPrisma.article.findUnique.mockResolvedValue({ id: ITEM_ID });
+    mockPrisma.bookmark.create.mockRejectedValue(Object.assign(new Error('fk'), { code: 'P2003' }));
+
+    expect(await bookmarkService.addBookmark(USER_ID, { itemId: ITEM_ID, type: 'article' })).toBe('not_found');
   });
 
   test('sudah ada → delete → "removed"', async () => {

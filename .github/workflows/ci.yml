@@ -14,7 +14,7 @@ jobs:
         working-directory: CloudComputing
     env:
       DATABASE_URL: postgresql://ifishy:ifishy@127.0.0.1:5432/ifishy?schema=public
-      JWT_SECRET: ci-test-secret
+      JWT_SECRET: ci-test-secret-that-is-at-least-32-characters
     services:
       postgres:
         image: postgres:16-alpine

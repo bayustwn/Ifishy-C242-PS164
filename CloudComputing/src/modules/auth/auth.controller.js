@@ -1,6 +1,7 @@
 const guard = require('../../shared/guard');
 const firstIssueMessage = require('../../shared/validation');
 const { ok, fail } = require('../../shared/response');
+const { revokeToken } = require('../../shared/revocation');
 const authService = require('./auth.service');
 const { registerSchema, loginSchema } = require('./auth.schema');
 
@@ -11,6 +12,9 @@ const registerUser = guard('Error in registerUser', 'Failed to create user', asy
   }
 
   const user = await authService.registerUser(parsed.data);
+  if (user === 'conflict') {
+    return fail(res, 409, 'CONFLICT', 'Email or username is already registered');
+  }
 
   return ok(res, user, 'User successfully registered!', 201);
 });
@@ -31,6 +35,7 @@ const loginUser = guard('Error in loginUser', 'Failed to login', async (req, res
 });
 
 const logoutUser = guard('Error in logoutUser', 'Failed to logout', async (req, res) => {
+  await revokeToken(req.user);
   return ok(res, null, 'Logout successful');
 });
 

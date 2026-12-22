@@ -90,6 +90,25 @@ describe('updateUser', () => {
 
     expect(await usersService.updateUser(USER_ID, { username: 'dipakai' })).toBe('conflict');
   });
+
+  test('email dinormalisasi lowercase+trim saat update', async () => {
+    mockPrisma.user.findUnique.mockResolvedValue(current);
+    mockPrisma.user.update.mockResolvedValue(current);
+
+    await usersService.updateUser(USER_ID, { email: '  BARU@T.LOC ' });
+
+    expect(mockPrisma.user.update).toHaveBeenCalledWith({
+      where: { id: USER_ID },
+      data: { username: 'lama', email: 'baru@t.loc', password: 'hashed-lama' },
+    });
+  });
+
+  test('P2025 saat update → "not_found"', async () => {
+    mockPrisma.user.findUnique.mockResolvedValue(current);
+    mockPrisma.user.update.mockRejectedValue(Object.assign(new Error('missing'), { code: 'P2025' }));
+
+    expect(await usersService.updateUser(USER_ID, { username: 'baru' })).toBe('not_found');
+  });
 });
 
 describe('deleteUserAccount', () => {
@@ -150,5 +169,17 @@ describe('getDashboardByEmail', () => {
   test('tidak ada → null', async () => {
     mockPrisma.user.findUnique.mockResolvedValue(null);
     expect(await usersService.getDashboardByEmail('zz@t.loc')).toBeNull();
+  });
+
+  test('email dinormalisasi saat lookup; email kosong → null tanpa query', async () => {
+    mockPrisma.user.findUnique.mockResolvedValue(null);
+    await usersService.getDashboardByEmail('  A@T.LOC ');
+    expect(mockPrisma.user.findUnique).toHaveBeenCalledWith(expect.objectContaining({
+      where: { email: 'a@t.loc' },
+    }));
+
+    mockPrisma.user.findUnique.mockClear();
+    expect(await usersService.getProfileByEmail('   ')).toBeNull();
+    expect(mockPrisma.user.findUnique).not.toHaveBeenCalled();
   });
 });

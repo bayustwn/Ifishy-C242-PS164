@@ -4,9 +4,15 @@ const logger = require('../../shared/logger');
 const { publicUrl } = require('../../shared/r2');
 const { sliceArgs } = require('../../shared/pagination');
 
+const COMMENT_PREVIEW_LIMIT = 50;
+
 const minutesAgo = (createdAt) => {
-  const minutes = Math.floor((Date.now() - new Date(createdAt)) / 60000);
-  return `${isNaN(minutes) ? 0 : minutes} minutes ago`;
+  const timestamp = new Date(createdAt).getTime();
+  if (!Number.isFinite(timestamp)) return 'just now';
+  const minutes = Math.max(0, Math.floor((Date.now() - timestamp) / 60000));
+  if (minutes < 1) return 'just now';
+  if (minutes === 1) return '1 minute ago';
+  return `${minutes} minutes ago`;
 };
 
 const profilePictures = async (userIds) => {
@@ -53,6 +59,7 @@ const POST_SELECT = {
   createdAt: true,
   userId: true,
   user: { select: { username: true } },
+  _count: { select: { comments: true } },
 };
 
 const toPostCore = (p) => ({
@@ -76,6 +83,15 @@ const aggregateVotes = (voteGroups) => {
   return { likeCounts, voteCounts };
 };
 
+const toCommentPreview = (comment) => ({
+  id: comment.id,
+  content: comment.content,
+  created_at: comment.createdAt,
+  username: comment.user.username,
+  post_id: comment.postId,
+  timeSinceCommented: minutesAgo(comment.createdAt),
+});
+
 const getPosts = async (userId, opts = {}) => {
   const posts = await prisma.post.findMany({
     orderBy: { createdAt: 'desc' },
@@ -86,15 +102,16 @@ const getPosts = async (userId, opts = {}) => {
   const postIds = posts.map((p) => p.id);
   if (postIds.length === 0) return [];
 
-  const voteGroups = postIds.length
-    ? await prisma.postVote.groupBy({ by: ['postId', 'voteType'], _count: { _all: true }, where: { postId: { in: postIds } } })
-    : [];
-  const shareGroups = postIds.length
-    ? await prisma.share.groupBy({ by: ['postId'], _count: { _all: true }, where: { postId: { in: postIds } } })
-    : [];
-  const myVotes = postIds.length
-    ? await prisma.postVote.findMany({ where: { userId, postId: { in: postIds } }, select: { postId: true, voteType: true } })
-    : [];
+  const voteGroups = await prisma.postVote.groupBy({
+    by: ['postId', 'voteType'],
+    _count: { _all: true },
+    where: { postId: { in: postIds } },
+  });
+  const shareGroups = await prisma.share.groupBy({ by: ['postId'], _count: { _all: true }, where: { postId: { in: postIds } } });
+  const myVotes = await prisma.postVote.findMany({
+    where: { userId, postId: { in: postIds } },
+    select: { postId: true, voteType: true },
+  });
 
   const { likeCounts, voteCounts } = aggregateVotes(voteGroups);
   const shareCounts = {};
@@ -102,49 +119,60 @@ const getPosts = async (userId, opts = {}) => {
   const myVoteStatus = {};
   for (const vote of myVotes) myVoteStatus[vote.postId] = vote.voteType;
 
-  const comments = await prisma.comment.findMany({
+  const commentGroups = await Promise.all(postIds.map((postId) => prisma.comment.findMany({
+    where: { postId },
     orderBy: { createdAt: 'asc' },
-    where: { postId: { in: postIds } },
+    take: COMMENT_PREVIEW_LIMIT,
     select: { id: true, content: true, createdAt: true, postId: true, user: { select: { username: true } } },
-  });
+  })));
   const commentsByPost = {};
-  for (const c of comments) {
-    (commentsByPost[c.postId] ??= []).push({
-      id: c.id,
-      content: c.content,
-      created_at: c.createdAt,
-      username: c.user.username,
-      post_id: c.postId,
-      timeSinceCommented: minutesAgo(c.createdAt),
-    });
+  for (const comment of commentGroups.flat()) {
+    (commentsByPost[comment.postId] ??= []).push(toCommentPreview(comment));
   }
 
-  return posts.map((p) => ({
-    ...toPostCore(p),
-    likeCount: likeCounts[p.id] ?? 0,
-    shareCount: shareCounts[p.id] ?? 0,
-    voteCount: voteCounts[p.id] ?? 0,
-    voteStatus: myVoteStatus[p.id] ?? null,
-    comments: commentsByPost[p.id] ?? [],
-    timeSincePosted: minutesAgo(p.createdAt),
-  }));
+  return posts.map((p) => {
+    const postComments = commentsByPost[p.id] ?? [];
+    return {
+      ...toPostCore(p),
+      likeCount: likeCounts[p.id] ?? 0,
+      shareCount: shareCounts[p.id] ?? 0,
+      voteCount: voteCounts[p.id] ?? 0,
+      voteStatus: myVoteStatus[p.id] ?? null,
+      commentCount: Number(p._count?.comments ?? postComments.length),
+      comments: postComments,
+      timeSincePosted: minutesAgo(p.createdAt),
+    };
+  });
 };
 
-const getPostById = async (postId) => {
+const getPostById = async (postId, userId) => {
   const post = await prisma.post.findFirst({
     where: { id: postId },
     select: POST_SELECT,
   });
   if (!post) return null;
 
-  const comments = await prisma.comment.findMany({
-    where: { postId },
-    orderBy: { createdAt: 'asc' },
-    select: { id: true, content: true, createdAt: true, user: { select: { username: true } } },
-  });
+  const [comments, voteGroups, shareCount, myVote] = await Promise.all([
+    prisma.comment.findMany({
+      where: { postId },
+      orderBy: { createdAt: 'asc' },
+      take: COMMENT_PREVIEW_LIMIT,
+      select: { id: true, content: true, createdAt: true, user: { select: { username: true } } },
+    }),
+    prisma.postVote.groupBy({ by: ['voteType'], _count: { _all: true }, where: { postId } }),
+    prisma.share.count({ where: { postId } }),
+    userId
+      ? prisma.postVote.findFirst({ where: { postId, userId }, select: { voteType: true } })
+      : Promise.resolve(null),
+  ]);
 
-  const likeCount = await prisma.postVote.count({ where: { postId, voteType: 'upvote' } });
-  const shareCount = await prisma.share.count({ where: { postId } });
+  let likeCount = 0;
+  let voteCount = 0;
+  for (const group of voteGroups) {
+    const count = Number(group._count._all);
+    voteCount += count;
+    if (group.voteType === 'upvote') likeCount += count;
+  }
 
   return {
     ...toPostCore(post),
@@ -157,6 +185,9 @@ const getPostById = async (postId) => {
     })),
     likeCount,
     shareCount,
+    voteCount,
+    voteStatus: myVote?.voteType ?? null,
+    commentCount: Number(post._count?.comments ?? comments.length),
     timeSincePosted: minutesAgo(post.createdAt),
   };
 };
@@ -172,13 +203,19 @@ const addShareToPost = async (postId, userId) => {
     });
   } catch (error) {
     if (error.code === 'P2002') return 'already_shared';
+    if (error.code === 'P2003') return 'post_not_found';
     throw error;
   }
 };
 
 const addComment = async (postId, userId, content) => {
-  await prisma.comment.create({ data: { postId, userId, content } });
-  return 'ok';
+  try {
+    await prisma.comment.create({ data: { postId, userId, content } });
+    return 'ok';
+  } catch (error) {
+    if (error.code === 'P2003') return 'post_not_found';
+    throw error;
+  }
 };
 
 const toReplyShape = (r) => ({
@@ -292,8 +329,13 @@ const getCommentsById = async (commentId, userId) => {
 };
 
 const addReplyToComment = async (commentId, userId, content) => {
-  await prisma.reply.create({ data: { parentCommentId: commentId, userId, content } });
-  return 'ok';
+  try {
+    await prisma.reply.create({ data: { parentCommentId: commentId, userId, content } });
+    return 'ok';
+  } catch (error) {
+    if (error.code === 'P2003') return 'comment_not_found';
+    throw error;
+  }
 };
 
 const addLikeToComment = async (commentId, userId) => {
@@ -310,6 +352,7 @@ const addLikeToComment = async (commentId, userId) => {
     });
   } catch (error) {
     if (error.code === 'P2002') return 'already_liked';
+    if (error.code === 'P2003') return 'comment_not_found';
     throw error;
   }
 };
@@ -334,6 +377,7 @@ const getLikedCommentsByUser = async (userId, opts = {}) => {
     orderBy: { comment: { createdAt: 'desc' } },
     ...sliceArgs(opts),
     select: {
+      createdAt: true,
       comment: {
         select: {
           id: true, content: true, createdAt: true,
@@ -344,14 +388,14 @@ const getLikedCommentsByUser = async (userId, opts = {}) => {
     },
   });
 
-  return rows.map(({ comment }) => ({
+  return rows.map(({ comment, createdAt }) => ({
     id: comment.id,
     content: comment.content,
     created_at: comment.createdAt,
     like_count: Number(comment._count.likes),
     post_title: comment.post.title,
     post_id: comment.post.id,
-    timeSinceLiked: minutesAgo(comment.createdAt),
+    timeSinceLiked: minutesAgo(createdAt),
   }));
 };
 
@@ -380,6 +424,7 @@ const voteOnPost = async (postId, userId, voteType) => {
     });
   } catch (error) {
     if (error.code === 'P2002') return already;
+    if (error.code === 'P2003') return 'post_not_found';
     throw error;
   }
 };
@@ -409,6 +454,8 @@ const removeVoteFromPost = async (postId, userId, type) => {
 };
 
 module.exports = {
+  COMMENT_PREVIEW_LIMIT,
+  minutesAgo,
   createPost,
   findPostByIdAndUser,
   updatePost,

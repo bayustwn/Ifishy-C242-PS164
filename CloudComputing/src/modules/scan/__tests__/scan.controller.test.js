@@ -62,6 +62,34 @@ describe('saveScanHistory', () => {
     expect(res.body.error.message).toBe('Confidence harus berupa angka desimal!');
   });
 
+  test('disease >150 → 400 pesan panjang; confidence di luar 0..1 → 400', async () => {
+    let res = await call(controller.saveScanHistory, {
+      user: { id: USER_ID },
+      body: { ...goodBody, disease: 'x'.repeat(151) },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.body.error.message).toBe('Nama penyakit terlalu panjang (maksimal 150 karakter).');
+
+    for (const confidence of ['1.5', '-0.1']) {
+      res = await call(controller.saveScanHistory, {
+        user: { id: USER_ID },
+        body: { ...goodBody, confidence },
+      });
+      expect(res.statusCode).toBe(400);
+      expect(res.body.error.message).toBe('Confidence harus antara 0 dan 1!');
+    }
+  });
+
+  test('imageKey >500 → 400', async () => {
+    const res = await call(controller.saveScanHistory, {
+      user: { id: USER_ID },
+      body: { ...goodBody, imageKey: `scans/${USER_ID}/${'a'.repeat(500)}.jpg` },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.body.error.message).toBe('imageKey terlalu panjang (maksimal 500 karakter).');
+    expect(scanService.saveScanHistory).not.toHaveBeenCalled();
+  });
+
   test('deskripsi >1000 → 400 pesan deskripsi (prioritas di bawah confidence)', async () => {
     const res = await call(controller.saveScanHistory, {
       user: { id: USER_ID },
