@@ -155,7 +155,7 @@ Menjalankan backend, PostgreSQL 16, dan Redis 7 secara terpadu:
 # Dari root repositori; siapkan .env (JWT_SECRET >= 32 karakter dan DB_PASS wajib diisi)
 docker compose up -d --build
 ```
-Stack produksi secara otomatis menjalankan `npx prisma migrate deploy` dan inisialisasi seed artikel saat kontainer backend start. Port database, Redis, dan backend hanya di-bind ke `127.0.0.1` sehingga tidak terbuka langsung ke jaringan; akses publik melalui reverse proxy/Cloudflare Tunnel. Healthcheck backend memeriksa `GET /health`.
+Stack produksi secara otomatis menjalankan `npx prisma migrate deploy` dan inisialisasi seed artikel saat kontainer backend start. Port database dan backend hanya di-bind ke `127.0.0.1` sehingga tidak terbuka langsung ke jaringan, sedangkan Redis hanya dapat diakses dari jaringan internal Compose; akses publik melalui reverse proxy/Cloudflare Tunnel. Healthcheck backend memeriksa `GET /health`.
 
 ### Development Stack (Hot-Reload)
 Menjalankan stack dev dengan volume mounting untuk hot reload:
