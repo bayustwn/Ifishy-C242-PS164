@@ -83,12 +83,29 @@ const aggregateVotes = (voteGroups) => {
   return { likeCounts, voteCounts };
 };
 
-const toCommentPreview = (comment) => ({
+const COMMENT_PREVIEW_SELECT = {
+  id: true,
+  content: true,
+  createdAt: true,
+  postId: true,
+  user: { select: { username: true } },
+};
+
+const COMMENT_SELECT = {
+  id: true,
+  content: true,
+  createdAt: true,
+  userId: true,
+  user: { select: { username: true } },
+  _count: { select: { likes: true } },
+};
+
+const toCommentPreview = (comment, { includePostId = false } = {}) => ({
   id: comment.id,
   content: comment.content,
   created_at: comment.createdAt,
   username: comment.user.username,
-  post_id: comment.postId,
+  ...(includePostId ? { post_id: comment.postId } : {}),
   timeSinceCommented: minutesAgo(comment.createdAt),
 });
 
@@ -123,11 +140,11 @@ const getPosts = async (userId, opts = {}) => {
     where: { postId },
     orderBy: { createdAt: 'asc' },
     take: COMMENT_PREVIEW_LIMIT,
-    select: { id: true, content: true, createdAt: true, postId: true, user: { select: { username: true } } },
+    select: COMMENT_PREVIEW_SELECT,
   })));
   const commentsByPost = {};
   for (const comment of commentGroups.flat()) {
-    (commentsByPost[comment.postId] ??= []).push(toCommentPreview(comment));
+    (commentsByPost[comment.postId] ??= []).push(toCommentPreview(comment, { includePostId: true }));
   }
 
   return posts.map((p) => {
@@ -157,7 +174,7 @@ const getPostById = async (postId, userId) => {
       where: { postId },
       orderBy: { createdAt: 'asc' },
       take: COMMENT_PREVIEW_LIMIT,
-      select: { id: true, content: true, createdAt: true, user: { select: { username: true } } },
+      select: COMMENT_PREVIEW_SELECT,
     }),
     prisma.postVote.groupBy({ by: ['voteType'], _count: { _all: true }, where: { postId } }),
     prisma.share.count({ where: { postId } }),
@@ -176,13 +193,7 @@ const getPostById = async (postId, userId) => {
 
   return {
     ...toPostCore(post),
-    comments: comments.map((c) => ({
-      id: c.id,
-      content: c.content,
-      created_at: c.createdAt,
-      username: c.user.username,
-      timeSinceCommented: minutesAgo(c.createdAt),
-    })),
+    comments: comments.map((c) => toCommentPreview(c)),
     likeCount,
     shareCount,
     voteCount,
@@ -218,21 +229,38 @@ const addComment = async (postId, userId, content) => {
   }
 };
 
-const toReplyShape = (r) => ({
-  id: r.id,
-  content: r.content,
-  created_at: r.createdAt,
-  username: r.user.username,
+const toReplyShape = (reply, pictureMap) => ({
+  id: reply.id,
+  content: reply.content,
+  created_at: reply.createdAt,
+  username: reply.user.username,
+  profilePicture: pictureMap.get(reply.userId) ?? '',
+  timeSinceReplied: minutesAgo(reply.createdAt),
+});
+
+const toReplyDetail = (reply, pictureMap, replyLikeCounts, likedSet) => ({
+  ...toReplyShape(reply, pictureMap),
+  likeCount: replyLikeCounts.get(reply.id) ?? 0,
+  userLiked: likedSet.has(reply.id),
+});
+
+const toCommentShape = (comment, pictureMap, likedSet, { includeUserId = false } = {}) => ({
+  id: comment.id,
+  content: comment.content,
+  created_at: comment.createdAt,
+  ...(includeUserId ? { user_id: comment.userId } : {}),
+  username: comment.user.username,
+  profilePicture: pictureMap.get(comment.userId) ?? '',
+  timeSinceCommented: minutesAgo(comment.createdAt),
+  likeCount: Number(comment._count.likes),
+  userLiked: likedSet.has(comment.id),
 });
 
 const getComments = async (postId, userId, opts = {}) => {
   const comments = await prisma.comment.findMany({
     where: { postId },
     orderBy: { createdAt: 'asc' },
-    select: {
-      id: true, content: true, createdAt: true, userId: true, user: { select: { username: true } },
-      _count: { select: { likes: true } },
-    },
+    select: COMMENT_SELECT,
     ...sliceArgs(opts),
   });
 
@@ -257,23 +285,11 @@ const getComments = async (postId, userId, opts = {}) => {
 
   const repliesByComment = {};
   for (const reply of replies) {
-    (repliesByComment[reply.parentCommentId] ??= []).push({
-      ...toReplyShape(reply),
-      profilePicture: pictureMap.get(reply.userId) ?? '',
-      timeSinceReplied: minutesAgo(reply.createdAt),
-    });
+    (repliesByComment[reply.parentCommentId] ??= []).push(toReplyShape(reply, pictureMap));
   }
 
   return comments.map((c) => ({
-    id: c.id,
-    content: c.content,
-    created_at: c.createdAt,
-    user_id: c.userId,
-    username: c.user.username,
-    profilePicture: pictureMap.get(c.userId) ?? '',
-    timeSinceCommented: minutesAgo(c.createdAt),
-    likeCount: Number(c._count.likes),
-    userLiked: likedSet.has(c.id),
+    ...toCommentShape(c, pictureMap, likedSet, { includeUserId: true }),
     replies: repliesByComment[c.id] ?? [],
   }));
 };
@@ -281,10 +297,7 @@ const getComments = async (postId, userId, opts = {}) => {
 const getCommentsById = async (commentId, userId) => {
   const comment = await prisma.comment.findFirst({
     where: { id: commentId },
-    select: {
-      id: true, content: true, createdAt: true, userId: true, user: { select: { username: true } },
-      _count: { select: { likes: true } },
-    },
+    select: COMMENT_SELECT,
   });
   if (!comment) return null;
 
@@ -310,21 +323,8 @@ const getCommentsById = async (commentId, userId) => {
   const pictureMap = await profilePictures([comment.userId, ...replies.map((r) => r.userId)]);
 
   return {
-    id: comment.id,
-    content: comment.content,
-    created_at: comment.createdAt,
-    username: comment.user.username,
-    profilePicture: pictureMap.get(comment.userId) ?? '',
-    timeSinceCommented: minutesAgo(comment.createdAt),
-    likeCount: Number(comment._count.likes),
-    userLiked: likedSet.has(comment.id),
-    replies: replies.map((reply) => ({
-      ...toReplyShape(reply),
-      profilePicture: pictureMap.get(reply.userId) ?? '',
-      timeSinceReplied: minutesAgo(reply.createdAt),
-      likeCount: replyLikeCounts.get(reply.id) ?? 0,
-      userLiked: likedSet.has(reply.id),
-    })),
+    ...toCommentShape(comment, pictureMap, likedSet),
+    replies: replies.map((reply) => toReplyDetail(reply, pictureMap, replyLikeCounts, likedSet)),
   };
 };
 

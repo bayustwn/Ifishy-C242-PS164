@@ -6,8 +6,6 @@ const { normalizeEmail } = require('../../shared/normalize');
 // Bcrypt hash for a dummy password, used to keep login timing similar when email is unknown.
 const DUMMY_PASSWORD_HASH = '$2b$10$Xhw7nwFkzMoOsaZz5auko.5jLSmsSHkilOadWOiAUcuA6SxE2cbo2';
 
-const signJwt = (payload) => signToken(payload);
-
 const registerUser = async ({ username, email, password }) => {
   const hashedPassword = await bcrypt.hash(password, 10);
   try {
@@ -37,7 +35,7 @@ const loginUser = async ({ email, password }) => {
   const isPasswordValid = await bcrypt.compare(password ?? '', user.password);
   if (!isPasswordValid) return 'invalid';
 
-  return { token: await signJwt({ id: user.id, email: user.email }) };
+  return { token: await signToken({ id: user.id, email: user.email }) };
 };
 
-module.exports = { signJwt, registerUser, loginUser };
+module.exports = { registerUser, loginUser };

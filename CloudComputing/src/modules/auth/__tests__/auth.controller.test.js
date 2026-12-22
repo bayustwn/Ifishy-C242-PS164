@@ -1,6 +1,5 @@
 // Unit test auth.controller: mock service; jalankan via `npm test`.
 jest.mock('../auth.service', () => ({
-  signJwt: jest.fn(),
   registerUser: jest.fn(),
   loginUser: jest.fn(),
 }));
