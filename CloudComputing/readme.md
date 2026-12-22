@@ -4,7 +4,7 @@
 The architecture of IFISHY involves:
 
 - Backend API: Node.js/Express service, packaged as a Docker image.
-- PostgreSQL (Docker container): Manages relational database operations.
+- PostgreSQL (shared Docker container): Manages relational database operations (database `ifishy`, shared with other portfolio backends).
 - Cloudflare R2: Stores user images (avatars, post images, scan images).
 - Logging: Structured application logs.
 
@@ -59,7 +59,7 @@ IFISHY utilizes a robust and modern tech stack for its development and deploymen
 - Pino: Structured logging.
 
 ### Database
-- PostgreSQL (Docker): Relational database operations managed via Prisma ORM.
+- PostgreSQL (shared Docker container `shared-postgres`): Relational database operations managed via Prisma ORM.
 
 # Running Locally
 Prerequisites: Node.js 22+, PostgreSQL, and (optionally) Redis. R2 is required only for upload-related endpoints.
@@ -150,12 +150,13 @@ The backend no longer serves `/uploads`; avatars and post images are served from
 # Running with Docker
 
 ### Production Stack (Docker Compose)
-Menjalankan backend, PostgreSQL 16, dan Redis 7 secara terpadu:
+Menjalankan backend dan Redis 7; PostgreSQL 16 adalah container bersama (`shared-postgres`) di external Docker network `shared-db` (satu container untuk semua backend portofolio, database terpisah per aplikasi):
 ```bash
-# Dari root repositori; siapkan .env (JWT_SECRET >= 32 karakter dan DB_PASS wajib diisi)
+# Shared network & database disiapkan di stack /mnt/ssd/postgres
+# Dari root repositori; siapkan .env (JWT_SECRET >= 32 karakter, DB_PASS sesuai role `ifishy`)
 docker compose up -d --build
 ```
-Stack produksi secara otomatis menjalankan `npx prisma migrate deploy` dan inisialisasi seed artikel saat kontainer backend start. Port database dan backend hanya di-bind ke `127.0.0.1` sehingga tidak terbuka langsung ke jaringan, sedangkan Redis hanya dapat diakses dari jaringan internal Compose; akses publik melalui reverse proxy/Cloudflare Tunnel. Healthcheck backend memeriksa `GET /health`.
+Stack produksi secara otomatis menjalankan `npx prisma migrate deploy` dan inisialisasi seed artikel saat kontainer backend start. Backend di-bind ke `127.0.0.1` sehingga hanya dapat diakses lewat reverse proxy/Cloudflare Tunnel, sedangkan Redis hanya dapat diakses dari jaringan internal Compose. Healthcheck backend memeriksa `GET /health`.
 
 ### Development Stack (Hot-Reload)
 Menjalankan stack dev dengan volume mounting untuk hot reload:
