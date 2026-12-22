@@ -1,5 +1,5 @@
 const guard = require('../../shared/guard');
-const firstIssueMessage = require('../../shared/validation');
+const { parseRequest } = require('../../shared/validation');
 const { parsePagination } = require('../../shared/pagination');
 const { ok, fail } = require('../../shared/response');
 const community = require('./community.service');
@@ -9,11 +9,9 @@ const { isUuid } = require('../../shared/id');
 const { createPostSchema, updatePostSchema, addCommentSchema, addReplySchema } = require('./community.schema');
 
 const createPost = guard('Error in createPost', 'Failed to create post', async (req, res) => {
-  const parsed = createPostSchema.safeParse(req.body ?? {});
-  if (!parsed.success) {
-    return fail(res, 400, 'VALIDATION_ERROR', firstIssueMessage(parsed));
-  }
-  const { title, content, imageKey } = parsed.data;
+  const data = parseRequest(createPostSchema, req.body ?? {}, res);
+  if (!data) return;
+  const { title, content, imageKey } = data;
 
   if (imageKey) {
     if (!r2.isOwnedKey(imageKey, 'post', req.user.id)) {
@@ -45,11 +43,9 @@ const updatePost = guard('Error in updatePost', 'Failed to update post', async (
     return fail(res, 404, 'NOT_FOUND', 'Post not found or you do not have permission to edit this post');
   }
 
-  const parsed = updatePostSchema.safeParse(req.body ?? {});
-  if (!parsed.success) {
-    return fail(res, 400, 'VALIDATION_ERROR', firstIssueMessage(parsed));
-  }
-  const { title, content, imageKey } = parsed.data;
+  const data = parseRequest(updatePostSchema, req.body ?? {}, res);
+  if (!data) return;
+  const { title, content, imageKey } = data;
 
   if (imageKey) {
     if (!r2.isOwnedKey(imageKey, 'post', user.id)) {
@@ -126,12 +122,10 @@ const addComment = guard('Error in addComment', 'Failed to add comment', async (
     return fail(res, 400, 'VALIDATION_ERROR', 'Post ID is required');
   }
 
-  const parsed = addCommentSchema.safeParse({ content });
-  if (!parsed.success) {
-    return fail(res, 400, 'VALIDATION_ERROR', firstIssueMessage(parsed));
-  }
+  const data = parseRequest(addCommentSchema, { content }, res);
+  if (!data) return;
 
-  const result = await community.addComment(postId, req.user.id, parsed.data.content);
+  const result = await community.addComment(postId, req.user.id, data.content);
   if (result === 'post_not_found') {
     return fail(res, 404, 'NOT_FOUND', 'Post not found');
   }
@@ -167,15 +161,13 @@ const getCommentsById = guard('Error in getCommentsById', 'Failed to retrieve co
 });
 
 const addReplyToComment = guard('Error adding reply to comment', 'Failed to add reply to comment', async (req, res) => {
-  const parsed = addReplySchema.safeParse(req.body);
-  if (!parsed.success) {
-    return fail(res, 400, 'VALIDATION_ERROR', firstIssueMessage(parsed));
-  }
+  const data = parseRequest(addReplySchema, req.body, res);
+  if (!data) return;
   if (!isUuid(req.params.commentId)) {
     return fail(res, 404, 'NOT_FOUND', 'Comment not found');
   }
 
-  const result = await community.addReplyToComment(req.params.commentId, req.user.id, parsed.data.content);
+  const result = await community.addReplyToComment(req.params.commentId, req.user.id, data.content);
   if (result === 'comment_not_found') {
     return fail(res, 404, 'NOT_FOUND', 'Comment not found');
   }

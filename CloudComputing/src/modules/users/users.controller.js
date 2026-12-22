@@ -1,5 +1,5 @@
 const guard = require('../../shared/guard');
-const firstIssueMessage = require('../../shared/validation');
+const { parseRequest } = require('../../shared/validation');
 const { ok, fail } = require('../../shared/response');
 const logger = require('../../shared/logger');
 const { normalizeEmail } = require('../../shared/normalize');
@@ -32,12 +32,10 @@ const isOwnProfile = (req, email) =>
   Boolean(req.user?.email) && normalizeEmail(req.user.email) === normalizeEmail(email);
 
 const updateUser = guard('Error in updateUserProfile', 'Failed to update user profile', async (req, res) => {
-  const parsed = updateUserSchema.safeParse(req.body ?? {});
-  if (!parsed.success) {
-    return fail(res, 400, 'VALIDATION_ERROR', firstIssueMessage(parsed));
-  }
+  const data = parseRequest(updateUserSchema, req.body ?? {}, res);
+  if (!data) return;
 
-  const result = await usersService.updateUser(req.user.id, parsed.data);
+  const result = await usersService.updateUser(req.user.id, data);
 
   if (result === 'not_found') {
     return fail(res, 404, 'NOT_FOUND', 'User not found');
@@ -63,12 +61,10 @@ const deleteUserAccount = guard('Error in deleteUserAccount', 'Failed to delete 
 });
 
 const uploadProfilePhoto = guard('Error in uploadProfilePhoto', 'Failed to upload profile photo', async (req, res) => {
-  const parsed = photoKeySchema.safeParse(req.body ?? {});
-  if (!parsed.success) {
-    return fail(res, 400, 'VALIDATION_ERROR', firstIssueMessage(parsed));
-  }
+  const data = parseRequest(photoKeySchema, req.body ?? {}, res);
+  if (!data) return;
 
-  const result = await replacePhoto(req.user.id, parsed.data.imageKey);
+  const result = await replacePhoto(req.user.id, data.imageKey);
   if (result.error) {
     return fail(res, 400, 'VALIDATION_ERROR', result.error);
   }
@@ -77,12 +73,10 @@ const uploadProfilePhoto = guard('Error in uploadProfilePhoto', 'Failed to uploa
 });
 
 const updatePhotoProfile = guard('Error in updatePhotoProfile', 'Failed to update profile photo', async (req, res) => {
-  const parsed = photoKeySchema.safeParse(req.body ?? {});
-  if (!parsed.success) {
-    return fail(res, 400, 'VALIDATION_ERROR', firstIssueMessage(parsed));
-  }
+  const data = parseRequest(photoKeySchema, req.body ?? {}, res);
+  if (!data) return;
 
-  const result = await replacePhoto(req.user.id, parsed.data.imageKey);
+  const result = await replacePhoto(req.user.id, data.imageKey);
   if (result.error) {
     return fail(res, 400, 'VALIDATION_ERROR', result.error);
   }
@@ -91,32 +85,28 @@ const updatePhotoProfile = guard('Error in updatePhotoProfile', 'Failed to updat
 });
 
 const getDashboardData = guard('Error in getDashboardData', 'Failed to retrieve dashboard data', async (req, res) => {
-  const parsed = emailParamsSchema.safeParse(req.params);
-  if (!parsed.success) {
-    return fail(res, 404, 'NOT_FOUND', 'User not found');
-  }
-  if (!isOwnProfile(req, parsed.data.email)) {
+  const data = parseRequest(emailParamsSchema, req.params, res, { status: 404, code: 'NOT_FOUND', message: 'User not found' });
+  if (!data) return;
+  if (!isOwnProfile(req, data.email)) {
     return fail(res, 403, 'FORBIDDEN', 'You can only view your own profile');
   }
 
-  const data = await usersService.getDashboardByEmail(parsed.data.email);
-  if (!data) {
+  const dashboard = await usersService.getDashboardByEmail(data.email);
+  if (!dashboard) {
     return fail(res, 404, 'NOT_FOUND', 'User not found');
   }
 
-  return ok(res, data, 'Dashboard data retrieved successfully');
+  return ok(res, dashboard, 'Dashboard data retrieved successfully');
 });
 
 const getUserProfile = guard('Error in getUserProfile', 'Failed to retrieve user profile', async (req, res) => {
-  const parsed = emailParamsSchema.safeParse(req.params);
-  if (!parsed.success) {
-    return fail(res, 404, 'NOT_FOUND', 'User not found');
-  }
-  if (!isOwnProfile(req, parsed.data.email)) {
+  const data = parseRequest(emailParamsSchema, req.params, res, { status: 404, code: 'NOT_FOUND', message: 'User not found' });
+  if (!data) return;
+  if (!isOwnProfile(req, data.email)) {
     return fail(res, 403, 'FORBIDDEN', 'You can only view your own profile');
   }
 
-  const profile = await usersService.getProfileByEmail(parsed.data.email);
+  const profile = await usersService.getProfileByEmail(data.email);
   if (!profile) {
     return fail(res, 404, 'NOT_FOUND', 'User not found');
   }

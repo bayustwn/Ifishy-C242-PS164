@@ -1,5 +1,5 @@
 const guard = require('../../shared/guard');
-const firstIssueMessage = require('../../shared/validation');
+const { parseRequest } = require('../../shared/validation');
 const { ok, fail } = require('../../shared/response');
 const r2 = require('../../shared/r2');
 const uploadsService = require('./uploads.service');
@@ -14,24 +14,20 @@ const storageUnavailable = (res) =>
 const presignUpload = guard('Error creating upload URL', 'Failed to create upload URL', async (req, res) => {
   if (!r2.isConfigured()) return storageUnavailable(res);
 
-  const parsed = presignSchema.safeParse(req.body ?? {});
-  if (!parsed.success) {
-    return fail(res, 400, 'VALIDATION_ERROR', firstIssueMessage(parsed));
-  }
+  const data = parseRequest(presignSchema, req.body ?? {}, res);
+  if (!data) return;
 
-  const upload = await r2.presignUpload({ ...parsed.data, userId: req.user.id });
+  const upload = await r2.presignUpload({ ...data, userId: req.user.id });
   return ok(res, upload, 'Upload URL created');
 });
 
 const completeUpload = guard('Error verifying upload', 'Failed to verify upload', async (req, res) => {
   if (!r2.isConfigured()) return storageUnavailable(res);
 
-  const parsed = keyBodySchema.safeParse(req.body ?? {});
-  if (!parsed.success) {
-    return fail(res, 400, 'VALIDATION_ERROR', firstIssueMessage(parsed));
-  }
+  const data = parseRequest(keyBodySchema, req.body ?? {}, res);
+  if (!data) return;
 
-  const info = r2.parseKey(parsed.data.key);
+  const info = r2.parseKey(data.key);
   if (!info) {
     return fail(res, 400, 'VALIDATION_ERROR', 'Invalid upload key');
   }
@@ -40,9 +36,9 @@ const completeUpload = guard('Error verifying upload', 'Failed to verify upload'
   }
 
   try {
-    const verified = await r2.verifyUpload(parsed.data.key);
-    const url = await r2.resolveMediaUrl(parsed.data.key);
-    return ok(res, { key: parsed.data.key, url, contentType: verified.contentType, size: verified.size }, 'Upload verified');
+    const verified = await r2.verifyUpload(data.key);
+    const url = await r2.resolveMediaUrl(data.key);
+    return ok(res, { key: data.key, url, contentType: verified.contentType, size: verified.size }, 'Upload verified');
   } catch (error) {
     if (error.code === 'INVALID_KEY') {
       return fail(res, 400, 'VALIDATION_ERROR', 'Invalid upload key');
@@ -60,12 +56,10 @@ const completeUpload = guard('Error verifying upload', 'Failed to verify upload'
 const deleteUpload = guard('Error deleting upload', 'Failed to delete upload', async (req, res) => {
   if (!r2.isConfigured()) return storageUnavailable(res);
 
-  const parsed = keyBodySchema.safeParse(req.body ?? {});
-  if (!parsed.success) {
-    return fail(res, 400, 'VALIDATION_ERROR', firstIssueMessage(parsed));
-  }
+  const data = parseRequest(keyBodySchema, req.body ?? {}, res);
+  if (!data) return;
 
-  const info = r2.parseKey(parsed.data.key);
+  const info = r2.parseKey(data.key);
   if (!info) {
     return fail(res, 400, 'VALIDATION_ERROR', 'Invalid upload key');
   }
@@ -73,13 +67,13 @@ const deleteUpload = guard('Error deleting upload', 'Failed to delete upload', a
     return fail(res, 403, 'FORBIDDEN', 'Upload does not belong to this user');
   }
 
-  const usage = await uploadsService.findUsage(parsed.data.key);
+  const usage = await uploadsService.findUsage(data.key);
   if (usage) {
     return fail(res, 409, 'CONFLICT', `Upload is still used by ${usage}`);
   }
 
   try {
-    await r2.deleteObject(parsed.data.key);
+    await r2.deleteObject(data.key);
   } catch (error) {
     if (isUploadNotFound(error)) {
       return fail(res, 404, 'NOT_FOUND', 'Upload not found');
