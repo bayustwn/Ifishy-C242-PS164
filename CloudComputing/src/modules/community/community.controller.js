@@ -5,6 +5,7 @@ const { ok, fail } = require('../../shared/response');
 const community = require('./community.service');
 const logger = require('../../shared/logger');
 const r2 = require('../../shared/r2');
+const { validateOwnedUpload } = require('../../shared/uploadGuard');
 const { isUuid } = require('../../shared/id');
 const { createPostSchema, updatePostSchema, addCommentSchema, addReplySchema } = require('./community.schema');
 
@@ -13,15 +14,8 @@ const createPost = guard('Error in createPost', 'Failed to create post', async (
   if (!data) return;
   const { title, content, imageKey } = data;
 
-  if (imageKey) {
-    if (!r2.isOwnedKey(imageKey, 'post', req.user.id)) {
-      return fail(res, 400, 'VALIDATION_ERROR', 'Invalid imageKey');
-    }
-    try {
-      await r2.verifyUpload(imageKey);
-    } catch {
-      return fail(res, 400, 'VALIDATION_ERROR', 'Upload not found or invalid');
-    }
+  if (imageKey && !(await validateOwnedUpload(res, imageKey, 'post', req.user.id))) {
+    return;
   }
 
   const postId = await community.createPost(req.user.id, { title, content }, imageKey ?? null);
@@ -47,15 +41,8 @@ const updatePost = guard('Error in updatePost', 'Failed to update post', async (
   if (!data) return;
   const { title, content, imageKey } = data;
 
-  if (imageKey) {
-    if (!r2.isOwnedKey(imageKey, 'post', user.id)) {
-      return fail(res, 400, 'VALIDATION_ERROR', 'Invalid imageKey');
-    }
-    try {
-      await r2.verifyUpload(imageKey);
-    } catch {
-      return fail(res, 400, 'VALIDATION_ERROR', 'Upload not found or invalid');
-    }
+  if (imageKey && !(await validateOwnedUpload(res, imageKey, 'post', user.id))) {
+    return;
   }
 
   const imageUrl = imageKey === undefined ? existingPost.imageUrl : (imageKey ?? null);

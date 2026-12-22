@@ -4,18 +4,14 @@ const { ok, fail } = require('../../shared/response');
 const logger = require('../../shared/logger');
 const { normalizeEmail } = require('../../shared/normalize');
 const r2 = require('../../shared/r2');
+const { ensureOwnedUpload } = require('../../shared/uploadGuard');
 const usersService = require('./users.service');
 const { updateUserSchema, photoKeySchema, emailParamsSchema } = require('./users.schema');
 
 const replacePhoto = async (userId, imageKey) => {
-  if (!r2.isOwnedKey(imageKey, 'avatar', userId)) {
-    return { error: 'Invalid imageKey' };
-  }
-
-  try {
-    await r2.verifyUpload(imageKey);
-  } catch {
-    return { error: 'Upload not found or invalid' };
+  const upload = await ensureOwnedUpload(imageKey, 'avatar', userId);
+  if (!upload.ok) {
+    return { error: upload.error };
   }
 
   const previous = await usersService.replaceProfilePhoto(userId, imageKey);
