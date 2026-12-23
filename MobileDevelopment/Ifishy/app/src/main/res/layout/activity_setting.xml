@@ -70,6 +70,36 @@
             app:layout_constraintEnd_toEndOf="@id/faq"
             app:layout_constraintTop_toTopOf="@+id/faq" />
 
+        <TextView
+            android:id="@+id/language_label"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="15dp"
+            android:layout_marginTop="11dp"
+            android:fontFamily="@font/poppins_medium"
+            android:includeFontPadding="false"
+            android:paddingVertical="10dp"
+            android:text="@string/language"
+            android:textAlignment="textStart"
+            android:textSize="@dimen/upper_meidum_text"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/faq" />
+
+        <TextView
+            android:id="@+id/language_value"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="35dp"
+            android:fontFamily="@font/poppins_medium"
+            android:includeFontPadding="false"
+            android:paddingVertical="10dp"
+            android:text="Indonesia"
+            android:textColor="@color/see_all"
+            android:textSize="@dimen/medium_text"
+            app:layout_constraintBottom_toBottomOf="@id/language_label"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="@id/language_label" />
+
         <com.google.android.material.materialswitch.MaterialSwitch
             android:id="@+id/switch_night"
             style="@style/Switch.Style"
@@ -86,7 +116,7 @@
             android:textSize="@dimen/upper_meidum_text"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@id/faq" />
+            app:layout_constraintTop_toBottomOf="@id/language_label" />
 
         <ImageButton
             android:layout_width="wrap_content"

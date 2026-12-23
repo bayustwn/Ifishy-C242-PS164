@@ -8,8 +8,10 @@ import android.view.Window
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
 import androidx.activity.viewModels
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.lifecycleScope
 import com.ifishy.R
 import com.ifishy.data.preference.PreferenceViewModel
@@ -60,6 +62,10 @@ class SettingActivity : AppCompatActivity() {
             startActivity(intent)
         }
 
+        val showLanguageDialog = { showLanguageDialog() }
+        binding.languageLabel.setOnClickListener { showLanguageDialog() }
+        binding.languageValue.setOnClickListener { showLanguageDialog() }
+        updateLanguageLabel()
 
 
         preferenceViewModel.token.observe(this) { token ->
@@ -106,6 +112,33 @@ class SettingActivity : AppCompatActivity() {
                 if (isDark) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
             )
         }
+    }
+
+    private fun isEnglish(): Boolean {
+        return AppCompatDelegate.getApplicationLocales()
+            .toLanguageTags()
+            .lowercase()
+            .startsWith("en")
+    }
+
+    private fun updateLanguageLabel() {
+        binding.languageValue.text = if (isEnglish()) "English" else "Indonesia"
+    }
+
+    private fun showLanguageDialog() {
+        val options = arrayOf("Bahasa Indonesia", "English")
+        val selected = if (isEnglish()) 1 else 0
+        AlertDialog.Builder(this)
+            .setTitle(R.string.language)
+            .setSingleChoiceItems(options, selected) { dialog, which ->
+                dialog.dismiss()
+                val languageTag = if (which == 1) "en" else "in"
+                AppCompatDelegate.setApplicationLocales(
+                    LocaleListCompat.forLanguageTags(languageTag)
+                )
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     private fun logout() {
