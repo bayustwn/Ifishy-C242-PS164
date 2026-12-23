@@ -8,6 +8,7 @@ import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
 import java.io.File
 import java.io.FileOutputStream
+import kotlin.math.roundToInt
 
 object ImageProcessing {
 
@@ -61,15 +62,32 @@ object ImageProcessing {
         destination: File,
         targetWidth: Int? = null,
         targetHeight: Int? = null,
-        quality: Int = 90
+        quality: Int = 90,
+        maxDimension: Int? = null
     ): File? {
-        val outputBitmap = decodeBitmap(
+        var outputBitmap = decodeBitmap(
             context,
             imageUri,
             targetWidth,
             targetHeight
         ) ?: return null
         return try {
+            if (maxDimension != null) {
+                val largestSide = maxOf(outputBitmap.width, outputBitmap.height)
+                if (largestSide > maxDimension) {
+                    val scale = maxDimension.toFloat() / largestSide
+                    val scaled = Bitmap.createScaledBitmap(
+                        outputBitmap,
+                        (outputBitmap.width * scale).roundToInt().coerceAtLeast(1),
+                        (outputBitmap.height * scale).roundToInt().coerceAtLeast(1),
+                        true
+                    )
+                    if (scaled !== outputBitmap) {
+                        outputBitmap.recycle()
+                        outputBitmap = scaled
+                    }
+                }
+            }
             destination.parentFile?.mkdirs()
             FileOutputStream(destination).use { output ->
                 if (!outputBitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)) {

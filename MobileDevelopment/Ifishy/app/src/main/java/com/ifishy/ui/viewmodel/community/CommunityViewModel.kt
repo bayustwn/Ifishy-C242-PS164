@@ -15,8 +15,7 @@ import com.ifishy.utils.ResponseState
 import com.ifishy.utils.SingleEvent
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
-import okhttp3.MultipartBody
-import okhttp3.RequestBody
+import java.io.File
 import javax.inject.Inject
 import javax.inject.Named
 
@@ -127,7 +126,7 @@ class CommunityViewModel @Inject constructor(@Named ("CommunityRepository") priv
         }
     }
 
-    fun uploadPost(token: String,title:RequestBody,content: RequestBody, image: MultipartBody.Part){
+    fun uploadPost(token: String, title: String, content: String, image: File){
         viewModelScope.launch {
             uploadPost.value = SingleEvent(ResponseState.Loading)
 

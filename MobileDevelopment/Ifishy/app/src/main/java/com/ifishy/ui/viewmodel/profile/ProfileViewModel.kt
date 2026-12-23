@@ -13,7 +13,7 @@ import com.ifishy.utils.ResponseState
 import com.ifishy.utils.SingleEvent
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
-import okhttp3.MultipartBody
+import java.io.File
 import javax.inject.Inject
 import javax.inject.Named
 
@@ -43,7 +43,7 @@ class ProfileViewModel @Inject constructor(@Named("ProfileRepository") private v
         }
     }
 
-    fun updatePhoto(token: String, image:MultipartBody.Part){
+    fun updatePhoto(token: String, image: File){
         viewModelScope.launch {
             updatePhoto.value = SingleEvent(ResponseState.Loading)
 

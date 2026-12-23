@@ -13,18 +13,19 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.lifecycleScope
 import com.ifishy.R
 import com.ifishy.data.preference.PreferenceViewModel
 import com.ifishy.databinding.ActivityAddPostBinding
 import com.ifishy.ui.viewmodel.community.CommunityViewModel
 import com.ifishy.utils.Dialog
+import com.ifishy.utils.ImageProcessing
 import com.ifishy.utils.ResponseState
 import com.yalantis.ucrop.UCrop
 import dagger.hilt.android.AndroidEntryPoint
-import okhttp3.MediaType.Companion.toMediaTypeOrNull
-import okhttp3.MultipartBody
-import okhttp3.RequestBody.Companion.asRequestBody
-import okhttp3.RequestBody.Companion.toRequestBody
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 @AndroidEntryPoint
@@ -68,8 +69,11 @@ class AddPostActivity : AppCompatActivity(), View.OnClickListener {
                     }
                     is ResponseState.Success -> {
                         isLoading(false)
-                        Dialog.messageDialog(supportFragmentManager,"Success Upload",
-                            response.data.message.toString()){
+                        Dialog.messageDialog(
+                            supportFragmentManager,
+                            "Success Upload",
+                            response.data?.message ?: getString(R.string.upload_success)
+                        ) {
                             finish()
                         }
                     }
@@ -105,30 +109,25 @@ class AddPostActivity : AppCompatActivity(), View.OnClickListener {
     }
 
     private fun upload(token: String){
-        val title = binding.title.text.toString().toRequestBody("text/plain".toMediaTypeOrNull())
-        val content = binding.content.text.toString().toRequestBody("text/plain".toMediaTypeOrNull())
-        val imageUri = communityViewModel.imagePost
-        val file = File(applicationContext.cacheDir, "post_img_temp")
-        val copied = try {
-            val inputStream = imageUri?.let {
-                applicationContext.contentResolver.openInputStream(it)
-            } ?: return showUploadFailure()
-            inputStream.use { input ->
-                file.outputStream().use { output ->
-                    input.copyTo(output)
-                }
+        val title = binding.title.text.toString()
+        val content = binding.content.text.toString()
+        val imageUri = communityViewModel.imagePost ?: return showUploadFailure()
+        lifecycleScope.launch {
+            val file = withContext(Dispatchers.IO) {
+                ImageProcessing.prepareImage(
+                    applicationContext,
+                    imageUri,
+                    File(cacheDir, "post_img_temp"),
+                    quality = 85,
+                    maxDimension = 1600
+                )
             }
-            true
-        } catch (_: Exception) {
-            false
+            if (file == null) {
+                showUploadFailure()
+                return@launch
+            }
+            communityViewModel.uploadPost(token, title, content, file)
         }
-        if (!copied) {
-            showUploadFailure()
-            return
-        }
-        val image = MultipartBody.Part.createFormData("image",file.name,file.asRequestBody("image/jpeg".toMediaTypeOrNull()))
-
-        communityViewModel.uploadPost(token,title,content,image)
     }
 
     private fun showUploadFailure() {

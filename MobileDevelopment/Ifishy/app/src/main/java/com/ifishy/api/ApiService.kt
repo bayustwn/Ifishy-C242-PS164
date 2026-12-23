@@ -12,6 +12,7 @@ import com.ifishy.data.model.comments.MessageResponse
 import com.ifishy.data.model.comments.CommentByIdResponse
 import com.ifishy.data.model.comments.CommentsResponse
 import com.ifishy.data.model.comments.request.AddCommentRequest
+import com.ifishy.data.model.community.request.CreatePostRequest
 import com.ifishy.data.model.community.response.AddPostResponse
 import com.ifishy.data.model.community.response.CommunityDetailResponse
 import com.ifishy.data.model.community.response.CommunityResponse
@@ -19,23 +20,20 @@ import com.ifishy.data.model.history.ResponseHistory
 import com.ifishy.data.model.history.ResponseHistoryById
 import com.ifishy.data.model.history.SaveScanHistoryRequest
 import com.ifishy.data.model.profile.request.EditProfileRequest
+import com.ifishy.data.model.profile.request.UpdatePhotoProfileRequest
 import com.ifishy.data.model.profile.response.ProfileResponse
 import com.ifishy.data.model.profile.response.UpdatePhotoProfileResponse
 import com.ifishy.data.model.upload.CompleteUploadRequest
 import com.ifishy.data.model.upload.CompleteUploadResponse
 import com.ifishy.data.model.upload.PresignUploadRequest
 import com.ifishy.data.model.upload.PresignUploadResponse
-import okhttp3.MultipartBody
-import okhttp3.RequestBody
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.HTTP
 import retrofit2.http.Header
-import retrofit2.http.Multipart
 import retrofit2.http.POST
 import retrofit2.http.PUT
-import retrofit2.http.Part
 import retrofit2.http.Path
 
 interface ApiService {
@@ -79,9 +77,11 @@ interface ApiService {
     @PUT("update")
     suspend fun editProfile(@Header("Authorization") token: String, @Body userData: EditProfileRequest): MessageResponse
 
-    @Multipart
     @PUT("update-photo-profile")
-    suspend fun updateProfile(@Header("Authorization") token: String, @Part image: MultipartBody.Part): UpdatePhotoProfileResponse
+    suspend fun updateProfile(
+        @Header("Authorization") token: String,
+        @Body request: UpdatePhotoProfileRequest
+    ): UpdatePhotoProfileResponse
 
     @GET("community/posts/{id}/comments")
     suspend fun getAllComments(
@@ -133,13 +133,10 @@ interface ApiService {
         @Path("id") commentId: String
     ): MessageResponse
 
-    @Multipart
     @POST("community/posts")
     suspend fun uploadPost(
         @Header("Authorization") token: String,
-        @Part("title") title: RequestBody,
-        @Part("content") content: RequestBody,
-        @Part image: MultipartBody.Part
+        @Body request: CreatePostRequest
     ): AddPostResponse
 
     @POST("uploads/presign")

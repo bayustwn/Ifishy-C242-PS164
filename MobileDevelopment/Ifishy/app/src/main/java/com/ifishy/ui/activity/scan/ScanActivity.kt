@@ -227,7 +227,8 @@ class ScanActivity : AppCompatActivity() {
                     applicationContext,
                     payload.image,
                     File(cacheDir, "scan_history.jpg"),
-                    quality = 80
+                    quality = 80,
+                    maxDimension = 1600
                 )
             }
             if (file == null) {

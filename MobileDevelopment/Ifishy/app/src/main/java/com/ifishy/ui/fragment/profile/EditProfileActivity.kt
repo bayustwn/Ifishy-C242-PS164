@@ -27,13 +27,13 @@ import com.ifishy.ui.activity.auth.LoginActivity
 import com.ifishy.ui.activity.main.MainActivity
 import com.ifishy.ui.viewmodel.profile.ProfileViewModel
 import com.ifishy.utils.Dialog
+import com.ifishy.utils.ImageProcessing
 import com.ifishy.utils.ResponseState
 import com.yalantis.ucrop.UCrop
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import okhttp3.MediaType.Companion.toMediaTypeOrNull
-import okhttp3.MultipartBody
-import okhttp3.RequestBody.Companion.asRequestBody
+import kotlinx.coroutines.withContext
 import java.io.File
 
 @AndroidEntryPoint
@@ -46,6 +46,7 @@ class EditProfileActivity : AppCompatActivity() {
     private var currentToken: String = ""
     private var profileRequested = false
     private var pendingEmail: String? = null
+    private var pendingEditRequest: EditProfileRequest? = null
 
     private val lauchPicker = registerForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -149,18 +150,19 @@ class EditProfileActivity : AppCompatActivity() {
             if (currentToken.isBlank()) return@setOnClickListener
             if (!isValid()) return@setOnClickListener
 
-            if (profileViewModel.imageProfile != null) {
-                updatePhoto(currentToken)
-            }
-
-            editProfile(
-                currentToken, EditProfileRequest(
-                    email = binding.email.text.toString(),
-                    username = binding.username.text.toString(),
-                    password = binding.oldPassword.text.toString(),
-                    newPassword = binding.newPassword.text.toString()
-                )
+            val request = EditProfileRequest(
+                email = binding.email.text.toString(),
+                username = binding.username.text.toString(),
+                password = binding.oldPassword.text.toString(),
+                newPassword = binding.newPassword.text.toString()
             )
+            if (profileViewModel.imageProfile != null) {
+                pendingEditRequest = request
+                isLoading(true)
+                updatePhoto(currentToken)
+            } else {
+                editProfile(currentToken, request)
+            }
         }
 
     }
@@ -203,9 +205,19 @@ class EditProfileActivity : AppCompatActivity() {
         profileViewModel.updatePhoto.observe(this) { event ->
             event.getContentIfNotHandled()?.let { response ->
                 when (response) {
-                    is ResponseState.Loading -> {}
-                    is ResponseState.Success -> {}
+                    is ResponseState.Loading -> isLoading(true)
+                    is ResponseState.Success -> {
+                        val request = pendingEditRequest
+                        pendingEditRequest = null
+                        if (request != null) {
+                            editProfile(currentToken, request)
+                        } else {
+                            isLoading(false)
+                        }
+                    }
                     is ResponseState.Error -> {
+                        pendingEditRequest = null
+                        isLoading(false)
                         Toast.makeText(this,
                             getString(R.string.upload_photo_failed), Toast.LENGTH_SHORT).show()
                     }
@@ -308,34 +320,33 @@ class EditProfileActivity : AppCompatActivity() {
     }
 
     private fun updatePhoto(token: String) {
-        val imageUri = profileViewModel.imageProfile ?: return
-        val file = File(applicationContext.cacheDir, "profile_img_temp")
-        val copied = try {
-            val inputStream = applicationContext.contentResolver.openInputStream(imageUri)
-                ?: return showPhotoUploadFailure()
-            inputStream.use { input ->
-                file.outputStream().use { output ->
-                    input.copyTo(output)
-                }
-            }
-            true
-        } catch (_: Exception) {
-            false
-        }
-        if (!copied) {
-            showPhotoUploadFailure()
+        val imageUri = profileViewModel.imageProfile
+        if (imageUri == null) {
+            pendingEditRequest = null
+            isLoading(false)
             return
         }
-        val image = MultipartBody.Part.createFormData(
-            "image",
-            file.name,
-            file.asRequestBody("image/jpeg".toMediaTypeOrNull())
-        )
-
-        profileViewModel.updatePhoto(token, image)
+        lifecycleScope.launch {
+            val file = withContext(Dispatchers.IO) {
+                ImageProcessing.prepareImage(
+                    applicationContext,
+                    imageUri,
+                    File(cacheDir, "profile_img_temp"),
+                    quality = 85,
+                    maxDimension = 1024
+                )
+            }
+            if (file == null) {
+                showPhotoUploadFailure()
+                return@launch
+            }
+            profileViewModel.updatePhoto(token, file)
+        }
     }
 
     private fun showPhotoUploadFailure() {
+        pendingEditRequest = null
+        isLoading(false)
         Toast.makeText(
             this,
             getString(R.string.upload_photo_failed),

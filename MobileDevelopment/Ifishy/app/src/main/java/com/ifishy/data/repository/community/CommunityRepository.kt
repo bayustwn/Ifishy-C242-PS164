@@ -6,16 +6,18 @@ import com.ifishy.data.model.comments.MessageResponse
 import com.ifishy.data.model.comments.CommentByIdResponse
 import com.ifishy.data.model.comments.CommentsResponse
 import com.ifishy.data.model.comments.request.AddCommentRequest
+import com.ifishy.data.model.community.request.CreatePostRequest
 import com.ifishy.data.model.community.response.AddPostResponse
 import com.ifishy.data.model.community.response.CommunityDetailResponse
 import com.ifishy.data.model.community.response.CommunityResponse
+import com.ifishy.data.repository.upload.UploadRepository
 import com.ifishy.utils.ApiCall
 import com.ifishy.utils.ResponseState
 import com.ifishy.utils.SingleEvent
 import dagger.hilt.android.qualifiers.ApplicationContext
-import okhttp3.MultipartBody
-import okhttp3.RequestBody
+import java.io.File
 import javax.inject.Inject
+import javax.inject.Named
 
 interface CommunityRepository {
     suspend fun getAllPosts(token: String): ResponseState<CommunityResponse>
@@ -28,10 +30,14 @@ interface CommunityRepository {
     suspend fun addDownVote(token: String,id: String): SingleEvent<ResponseState<MessageResponse>>
     suspend fun likePost(token: String,id: String): SingleEvent<ResponseState<MessageResponse>>
     suspend fun unLikePost(token: String,id: String): SingleEvent<ResponseState<MessageResponse>>
-    suspend fun uploadPost(token: String,title: RequestBody,content: RequestBody,image:MultipartBody.Part): SingleEvent<ResponseState<AddPostResponse>>
+    suspend fun uploadPost(token: String, title: String, content: String, image: File): SingleEvent<ResponseState<AddPostResponse>>
 }
 
-class CommunityRepositoryImpl @Inject constructor(private val apiService: ApiService,@ApplicationContext private val context: Application) : CommunityRepository {
+class CommunityRepositoryImpl @Inject constructor(
+    private val apiService: ApiService,
+    @Named("UploadRepository") private val uploadRepository: UploadRepository,
+    @ApplicationContext private val context: Application
+) : CommunityRepository {
 
     override suspend fun getAllPosts(token: String): ResponseState<CommunityResponse> =
         ApiCall.apiCall(context) { apiService.getPosts("Bearer $token") }
@@ -88,9 +94,19 @@ class CommunityRepositoryImpl @Inject constructor(private val apiService: ApiSer
 
     override suspend fun uploadPost(
         token: String,
-        title: RequestBody,
-        content: RequestBody,
-        image: MultipartBody.Part
+        title: String,
+        content: String,
+        image: File
     ): SingleEvent<ResponseState<AddPostResponse>> =
-        SingleEvent(ApiCall.apiCall(context) { apiService.uploadPost("Bearer $token",title, content, image) })
+        SingleEvent(ApiCall.apiCall(context) {
+            val imageKey = uploadRepository.uploadImage(
+                token,
+                image,
+                UploadRepository.PURPOSE_POST
+            )
+            apiService.uploadPost(
+                "Bearer $token",
+                CreatePostRequest(title = title, content = content, imageKey = imageKey)
+            )
+        })
 }

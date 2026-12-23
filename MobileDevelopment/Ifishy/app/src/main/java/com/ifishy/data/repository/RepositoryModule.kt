@@ -16,6 +16,8 @@ import com.ifishy.data.repository.profile.ProfileRepository
 import com.ifishy.data.repository.profile.ProfileRepositoryImpl
 import com.ifishy.data.repository.scan.ScanRepository
 import com.ifishy.data.repository.scan.ScanRepositoryImpl
+import com.ifishy.data.repository.upload.UploadRepository
+import com.ifishy.data.repository.upload.UploadRepositoryImpl
 import com.ifishy.ml.OfflineDiseaseClassifier
 import dagger.Module
 import dagger.Provides
@@ -35,9 +37,19 @@ object RepositoryModule {
     }
 
     @Provides
+    @Named("UploadRepository")
+    fun provideUploadRepo(apiService: ApiService, okHttpClient: OkHttpClient): UploadRepository {
+        return UploadRepositoryImpl(apiService, okHttpClient)
+    }
+
+    @Provides
     @Named("CommunityRepository")
-    fun provideCommunityRepo(apiService: ApiService,context: Application): CommunityRepository{
-        return CommunityRepositoryImpl(apiService,context)
+    fun provideCommunityRepo(
+        apiService: ApiService,
+        @Named("UploadRepository") uploadRepository: UploadRepository,
+        context: Application
+    ): CommunityRepository {
+        return CommunityRepositoryImpl(apiService, uploadRepository, context)
     }
 
     @Provides
@@ -48,8 +60,12 @@ object RepositoryModule {
 
     @Provides
     @Named("ProfileRepository")
-    fun provideProfileRepo(apiService: ApiService,context: Application): ProfileRepository{
-        return ProfileRepositoryImpl(apiService,context)
+    fun provideProfileRepo(
+        apiService: ApiService,
+        @Named("UploadRepository") uploadRepository: UploadRepository,
+        context: Application
+    ): ProfileRepository {
+        return ProfileRepositoryImpl(apiService, uploadRepository, context)
     }
 
     @Provides
@@ -69,8 +85,12 @@ object RepositoryModule {
 
     @Provides
     @Named("HistoryRepository")
-    fun provideHistoryRepo(apiService: ApiService, okHttpClient: OkHttpClient, context: Application): HistoryRepository {
-        return HistoryRepositoryImpl(apiService, okHttpClient, context)
+    fun provideHistoryRepo(
+        apiService: ApiService,
+        @Named("UploadRepository") uploadRepository: UploadRepository,
+        context: Application
+    ): HistoryRepository {
+        return HistoryRepositoryImpl(apiService, uploadRepository, context)
     }
 
 }
