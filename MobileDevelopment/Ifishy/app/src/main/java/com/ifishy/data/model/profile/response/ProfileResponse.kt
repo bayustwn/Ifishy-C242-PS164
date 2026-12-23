@@ -7,7 +7,7 @@ data class ProfileResponse(
 	@field:SerializedName("success")
 	val success: Boolean? = null,
 
-	@field:SerializedName("profile")
+	@field:SerializedName("data")
 	val profile: Profile? = null,
 
 	@field:SerializedName("message")
@@ -17,10 +17,10 @@ data class ProfileResponse(
 data class Profile(
 
 	@field:SerializedName("profile_photo")
-	val profilePhoto: Any? = null,
+	val profilePhoto: String? = null,
 
 	@field:SerializedName("id")
-	val id: Int? = null,
+	val id: String? = null,
 
 	@field:SerializedName("email")
 	val email: String? = null,

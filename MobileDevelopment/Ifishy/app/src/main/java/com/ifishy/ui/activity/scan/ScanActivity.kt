@@ -21,12 +21,12 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import com.ifishy.R
 import com.ifishy.data.model.classification.ClassificationResponse
+import com.ifishy.data.model.history.ScanHistoryPayload
 import com.ifishy.data.preference.PreferenceViewModel
 import com.ifishy.databinding.ActivityScanBinding
 import com.ifishy.ui.activity.result.ResultActivity
 import com.ifishy.ui.dialog.ScanResultDialog
 import com.ifishy.ui.viewmodel.history.HistoryViewModel
-import com.ifishy.ui.viewmodel.profile.ProfileViewModel
 import com.ifishy.ui.viewmodel.scan.ScanViewModel
 import com.ifishy.utils.Dialog
 import com.ifishy.utils.ImageProcessing
@@ -37,10 +37,6 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import okhttp3.MediaType.Companion.toMediaTypeOrNull
-import okhttp3.MultipartBody
-import okhttp3.RequestBody.Companion.asRequestBody
-import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
 
 @AndroidEntryPoint
@@ -50,25 +46,17 @@ class ScanActivity : AppCompatActivity() {
     private var imageCapture: ImageCapture? = null
     private val scanViewModel: ScanViewModel by viewModels()
     private var resultDialog: ScanResultDialog? = null
-    private val profileViewModel: ProfileViewModel by viewModels()
     private val historyViewModel: HistoryViewModel by viewModels()
     private val preferenceViewModel: PreferenceViewModel by viewModels()
     private var isProcessing = false
 
     private var currentToken = ""
-    private var currentEmail = ""
     private var tokenLoaded = false
-    private var emailLoaded = false
     private var pendingSync: HistorySyncPayload? = null
-    private var activeSyncPayload: HistorySyncPayload? = null
     private var syncInProgress = false
 
     private data class HistorySyncPayload(
-        val disease: String,
-        val confidence: String,
-        val description: String,
-        val treatment: String,
-        val validation: String,
+        val scanPayload: ScanHistoryPayload,
         val image: Uri
     )
 
@@ -144,29 +132,6 @@ class ScanActivity : AppCompatActivity() {
             syncHistoryIfReady()
         }
 
-        preferenceViewModel.email.observe(this) { email ->
-            currentEmail = email
-            emailLoaded = true
-            syncHistoryIfReady()
-        }
-
-        profileViewModel.profile.observe(this) { response ->
-            if (!syncInProgress) return@observe
-            when (response) {
-                is ResponseState.Loading -> {}
-                is ResponseState.Success -> {
-                    val payload = activeSyncPayload
-                    val userId = response.data.profile?.id
-                    if (payload == null || userId == null) {
-                        finishSync()
-                    } else {
-                        persistAndSyncHistory(payload, userId)
-                    }
-                }
-                is ResponseState.Error -> finishSync()
-            }
-        }
-
         scanViewModel.predictResult.observe(this) { event ->
             val response = event.getContentIfNotHandled() ?: return@observe
             when (response) {
@@ -207,11 +172,13 @@ class ScanActivity : AppCompatActivity() {
         resultDialog?.dismiss()
         queueHistorySync(
             HistorySyncPayload(
-                disease = data.disease,
-                confidence = data.confidence,
-                description = data.details.penyebab,
-                treatment = data.details.rekomendasiPengobatan,
-                validation = data.details.validasi,
+                scanPayload = ScanHistoryPayload(
+                    disease = data.disease,
+                    confidencePercent = data.confidence,
+                    description = data.details.penyebab,
+                    treatment = data.details.rekomendasiPengobatan,
+                    validation = data.details.validasi
+                ),
                 image = image
             )
         )
@@ -228,7 +195,7 @@ class ScanActivity : AppCompatActivity() {
     }
 
     private fun queueHistorySync(payload: HistorySyncPayload) {
-        if (tokenLoaded && emailLoaded && (currentToken.isBlank() || currentEmail.isBlank())) {
+        if (tokenLoaded && currentToken.isBlank()) {
             return
         }
         pendingSync = payload
@@ -238,24 +205,22 @@ class ScanActivity : AppCompatActivity() {
     private fun syncHistoryIfReady() {
         if (syncInProgress) return
         val payload = pendingSync ?: return
-        if (!tokenLoaded || !emailLoaded) return
-        if (currentToken.isBlank() || currentEmail.isBlank()) {
+        if (!tokenLoaded) return
+        if (currentToken.isBlank()) {
             pendingSync = null
             return
         }
         pendingSync = null
         syncInProgress = true
-        activeSyncPayload = payload
-        profileViewModel.getProfile(currentToken, currentEmail)
+        persistAndSyncHistory(payload)
     }
 
     private fun finishSync() {
         syncInProgress = false
-        activeSyncPayload = null
         syncHistoryIfReady()
     }
 
-    private fun persistAndSyncHistory(payload: HistorySyncPayload, userId: Int) {
+    private fun persistAndSyncHistory(payload: HistorySyncPayload) {
         lifecycleScope.launch {
             val file = withContext(Dispatchers.IO) {
                 ImageProcessing.prepareImage(
@@ -270,27 +235,10 @@ class ScanActivity : AppCompatActivity() {
                 return@launch
             }
 
-            val fish = MultipartBody.Part.createFormData(
-                "fishImage",
-                file.name,
-                file.asRequestBody("image/jpeg".toMediaTypeOrNull())
-            )
-            val diseaseRequest = payload.disease.toRequestBody("text/plain".toMediaTypeOrNull())
-            val confidence = ScanConfidence.parse(payload.confidence) ?: 0f
-            val confidenceRequest = confidence.toString().toRequestBody("text/plain".toMediaTypeOrNull())
-            val userIdRequest = userId.toString().toRequestBody("text/plain".toMediaTypeOrNull())
-            val descriptionRequest = payload.description.toRequestBody("text/plain".toMediaTypeOrNull())
-            val treatmentRequest = payload.treatment.toRequestBody("text/plain".toMediaTypeOrNull())
-            val validationRequest = payload.validation.toRequestBody("text/plain".toMediaTypeOrNull())
-
             historyViewModel.saveScanHistory(
-                fish,
-                userIdRequest,
-                diseaseRequest,
-                confidenceRequest,
-                descriptionRequest,
-                treatmentRequest,
-                validationRequest
+                currentToken,
+                file,
+                payload.scanPayload
             )
         }
     }

@@ -10,6 +10,11 @@ data class UpdatePhotoProfileResponse(
     @field:SerializedName("message")
     val message: String? = null,
 
+    @field:SerializedName("data")
+    val data: UpdatePhotoData? = null
+)
+
+data class UpdatePhotoData(
     @field:SerializedName("imageUrl")
-    val imageUrl: String?=null
+    val imageUrl: String? = null
 )

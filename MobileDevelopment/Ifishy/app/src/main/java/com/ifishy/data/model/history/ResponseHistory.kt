@@ -4,6 +4,9 @@ import com.google.gson.annotations.SerializedName
 
 data class ResponseHistory(
 
+	@field:SerializedName("success")
+	val success: Boolean? = null,
+
 	@field:SerializedName("data")
 	val data: Data? = null,
 
@@ -13,24 +16,12 @@ data class ResponseHistory(
 
 data class Data(
 
-	@field:SerializedName("treatment")
-	val treatment: String? = null,
+	@field:SerializedName("imageUrl")
+	val imageUrl: String? = null,
 
-	@field:SerializedName("disease")
-	val disease: String? = null,
+	@field:SerializedName("fishName")
+	val fishName: String? = null,
 
-	@field:SerializedName("confidence")
-	val confidence: Float? = null,
-
-	@field:SerializedName("fishImage")
-	val fishImage: String? = null,
-
-	@field:SerializedName("description")
-	val description: String? = null,
-
-	@field:SerializedName("userId")
-	val userId: String? = null,
-
-	@field:SerializedName("validation")
-	val validation: String? = null
+	@field:SerializedName("accuracy")
+	val accuracy: Float? = null
 )

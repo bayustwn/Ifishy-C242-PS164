@@ -27,7 +27,7 @@ class ArticleViewModel @Inject constructor(@Named("ArticleRepository") private v
         }
     }
 
-    fun getArticleById(id:Int){
+    fun getArticleById(id:String){
         viewModelScope.launch {
             articleById.value = ResponseState.Loading
 

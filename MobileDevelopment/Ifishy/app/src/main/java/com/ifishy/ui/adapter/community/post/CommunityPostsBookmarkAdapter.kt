@@ -73,7 +73,7 @@ class CommunityPostsBookmarkAdapter : RecyclerView.Adapter<CommunityPostsBookmar
     }
 
     interface OnClick {
-        fun getDetail(id: Int?)
+        fun getDetail(id: String?)
     }
 
 }

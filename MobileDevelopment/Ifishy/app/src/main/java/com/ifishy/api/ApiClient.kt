@@ -30,6 +30,10 @@ object ApiClient {
 
     @Provides
     @Singleton
+    fun provideOkHttpClient(): OkHttpClient = client
+
+    @Provides
+    @Singleton
     fun provideApiService() : ApiService{
         return Retrofit.Builder()
             .baseUrl(BuildConfig.BASE_URL)

@@ -7,20 +7,23 @@ data class CommunityResponse(
 	@field:SerializedName("success")
 	val success: Boolean? = null,
 
-	@field:SerializedName("posts")
-	val posts: List<PostsItem>? = null
+	@field:SerializedName("data")
+	val posts: List<PostsItem>? = null,
+
+	@field:SerializedName("message")
+	val message: String? = null
 )
 
 data class CommentsItem(
 
 	@field:SerializedName("post_id")
-	val postId: Int? = null,
+	val postId: String? = null,
 
 	@field:SerializedName("created_at")
 	val createdAt: String? = null,
 
 	@field:SerializedName("id")
-	val id: Int? = null,
+	val id: String? = null,
 
 	@field:SerializedName("content")
 	val content: String? = null,
@@ -38,7 +41,7 @@ data class PostsItem(
 	val comments: List<CommentsItem?>? = null,
 
 	@field:SerializedName("image_url")
-	val imageUrl: Any? = null,
+	val imageUrl: String? = null,
 
 	@field:SerializedName("created_at")
 	val createdAt: String? = null,
@@ -59,10 +62,10 @@ data class PostsItem(
 	val shareCount: Int? = null,
 
 	@field:SerializedName("user_id")
-	val userId: Int? = null,
+	val userId: String? = null,
 
 	@field:SerializedName("id")
-	val id: Int? = null,
+	val id: String? = null,
 
 	@field:SerializedName("voteCount")
 	val voteCount: Int? = null,

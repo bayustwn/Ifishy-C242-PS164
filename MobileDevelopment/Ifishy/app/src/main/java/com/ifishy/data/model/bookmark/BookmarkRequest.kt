@@ -4,7 +4,7 @@ import com.google.gson.annotations.SerializedName
 
 data class BookmarkRequest(
     @field:SerializedName("itemId")
-    val itemId: Int,
+    val itemId: String,
     @field:SerializedName("type")
     val type: String
 )

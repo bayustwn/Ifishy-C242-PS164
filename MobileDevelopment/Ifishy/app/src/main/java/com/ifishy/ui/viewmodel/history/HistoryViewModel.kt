@@ -5,13 +5,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ifishy.data.model.history.ResponseHistory
 import com.ifishy.data.model.history.ResponseHistoryById
+import com.ifishy.data.model.history.ScanHistoryPayload
 import com.ifishy.data.repository.history.HistoryRepository
 import com.ifishy.utils.ResponseState
 import com.ifishy.utils.SingleEvent
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
-import okhttp3.MultipartBody
-import okhttp3.RequestBody
+import java.io.File
 import javax.inject.Inject
 import javax.inject.Named
 
@@ -21,25 +21,21 @@ class HistoryViewModel @Inject constructor(@Named("HistoryRepository") private v
     val saveScanHistory: MutableLiveData<SingleEvent<ResponseState<ResponseHistory>>> = MutableLiveData()
     val getScanHistory: MutableLiveData<ResponseState<ResponseHistoryById>> = MutableLiveData()
 
-    fun saveScanHistory(fishImage: MultipartBody.Part, userId: RequestBody, disease: RequestBody, confidence: RequestBody,description: RequestBody,
-                        treatment: RequestBody,
-                        validation: RequestBody){
+    fun saveScanHistory(token: String, image: File, payload: ScanHistoryPayload) {
         viewModelScope.launch {
             saveScanHistory.value = SingleEvent(ResponseState.Loading)
 
-            val response = historyRepository.saveScanHistory(fishImage, userId, disease, confidence,description,treatment, validation)
+            val response = historyRepository.saveScanHistory(token, image, payload)
             saveScanHistory.postValue(response)
         }
     }
 
-    fun getScanHistory(userId: Int){
+    fun getScanHistory(token: String, userId: String) {
         viewModelScope.launch {
             getScanHistory.value = ResponseState.Loading
 
-            val response = historyRepository.getScanHistory(userId)
+            val response = historyRepository.getScanHistory(token, userId)
             getScanHistory.postValue(response)
         }
     }
 }
-
-

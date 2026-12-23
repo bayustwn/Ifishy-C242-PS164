@@ -24,6 +24,7 @@ import com.ifishy.ui.viewmodel.history.HistoryViewModel
 import com.ifishy.ui.viewmodel.profile.ProfileViewModel
 import com.ifishy.utils.Date
 import com.ifishy.utils.ResponseState
+import com.ifishy.utils.ScanConfidence
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
@@ -62,7 +63,7 @@ class HistoryFragment : Fragment() {
                 startActivity(
                     Intent(requireActivity(), HistoryDetailActivity::class.java)
                         .putExtra(HistoryDetailActivity.DISEASE_NAME, item.disease)
-                        .putExtra(HistoryDetailActivity.PERCENTAGE, "${item.confidence}%")
+                        .putExtra(HistoryDetailActivity.PERCENTAGE, item.confidence?.let { ScanConfidence.formatRatio(it) } ?: "")
                         .putExtra(HistoryDetailActivity.DISEASE_CAUSE, item.description)
                         .putExtra(
                             HistoryDetailActivity.VALIDATION,
@@ -100,7 +101,7 @@ class HistoryFragment : Fragment() {
                             text = getString(R.string.load_profile_error)
                         }
                     } else {
-                        getHistory(userId)
+                        getHistory(token, userId)
                     }
                 }
                 is ResponseState.Error -> {
@@ -224,8 +225,8 @@ class HistoryFragment : Fragment() {
         }
     }
 
-    private fun getHistory(userId:Int){
-        historyViewModel.getScanHistory(userId)
+    private fun getHistory(token: String, userId: String){
+        historyViewModel.getScanHistory(token, userId)
     }
 
     private fun getProfileInfo(token: String, email: String) {

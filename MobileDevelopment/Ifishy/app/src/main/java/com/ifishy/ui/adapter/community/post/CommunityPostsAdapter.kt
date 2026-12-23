@@ -137,9 +137,9 @@ class CommunityPostsAdapter : RecyclerView.Adapter<CommunityPostsAdapter.ViewHol
     }
 
     interface OnClick {
-        fun getDetail(id: Int?)
-        fun upVote(id: Int?)
-        fun downVote(id: Int?)
+        fun getDetail(id: String?)
+        fun upVote(id: String?)
+        fun downVote(id: String?)
     }
 
 }

@@ -81,7 +81,7 @@ class HomeGuestFragment : Fragment() {
 
                         verticalAdapter.onItemClicked(object :
                             ArticleVerticalAdapter.OnClickArticlesVertical {
-                            override fun toDetail(id: Int) {
+                            override fun toDetail(id: String) {
                                 val intent = Intent(
                                     requireContext(),
                                     DetailArticleActivity::class.java
@@ -94,7 +94,7 @@ class HomeGuestFragment : Fragment() {
                         })
                         horizontalAdapter.onItemClicked(object :
                             ArticleHorizontalAdapter.OnClickArticle {
-                            override fun toDetail(id: Int) {
+                            override fun toDetail(id: String) {
                                 val intent = Intent(
                                     requireContext(),
                                     DetailArticleActivity::class.java

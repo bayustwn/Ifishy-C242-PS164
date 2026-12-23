@@ -46,7 +46,7 @@ class ReplyModalFragment : BottomSheetDialogFragment() {
 
         token = null
         email = null
-        val commentId = arguments?.getInt("ID") ?: return
+        val commentId = arguments?.getString("ID") ?: return
         dialog?.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
             ?.let { bottomSheet ->
                 BottomSheetBehavior.from(bottomSheet).state = BottomSheetBehavior.STATE_EXPANDED
@@ -167,7 +167,7 @@ class ReplyModalFragment : BottomSheetDialogFragment() {
         }
     }
 
-    private fun getAllComments(token:String,id:Int){
+    private fun getAllComments(token:String,id:String){
         communityViewModel.getCommentById(token,id)
     }
 
@@ -187,7 +187,7 @@ class ReplyModalFragment : BottomSheetDialogFragment() {
         }
     }
 
-    private fun addReply(token: String,id: Int,content : String){
+    private fun addReply(token: String,id: String,content : String){
         communityViewModel.addReply(token,id,content)
     }
 

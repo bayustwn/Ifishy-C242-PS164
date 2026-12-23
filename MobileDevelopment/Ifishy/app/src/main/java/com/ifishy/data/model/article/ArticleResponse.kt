@@ -20,10 +20,10 @@ data class DataItem(
 	val author: String? = null,
 
 	@field:SerializedName("id")
-	val id: Int? = null,
+	val id: String? = null,
 
 	@field:SerializedName("cover_image")
-	val coverImage: Any? = null,
+	val coverImage: String? = null,
 
 	@field:SerializedName("title")
 	val title: String? = null,

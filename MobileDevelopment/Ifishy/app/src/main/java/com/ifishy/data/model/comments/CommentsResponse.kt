@@ -4,11 +4,14 @@ import com.google.gson.annotations.SerializedName
 
 data class CommentsResponse(
 
-	@field:SerializedName("comments")
+	@field:SerializedName("data")
 	val comments: List<CommentsItem>? = null,
 
 	@field:SerializedName("success")
-	val success: Boolean? = null
+	val success: Boolean? = null,
+
+	@field:SerializedName("message")
+	val message: String? = null
 )
 
 data class CommentsItem(
@@ -20,16 +23,16 @@ data class CommentsItem(
 	val createdAt: String? = null,
 
 	@field:SerializedName("profilePicture")
-	val profilePic:String? = null,
+	val profilePic: String? = null,
 
 	@field:SerializedName("id")
-	val id: Int? = null,
+	val id: String? = null,
 
 	@field:SerializedName("likeCount")
-	val likeCount: Int?=0,
+	val likeCount: Int? = 0,
 
 	@field:SerializedName("userLiked")
-	val userLiked: Boolean=false,
+	val userLiked: Boolean = false,
 
 	@field:SerializedName("content")
 	val content: String? = null,

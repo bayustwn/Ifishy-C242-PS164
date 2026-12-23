@@ -19,15 +19,15 @@ import javax.inject.Inject
 
 interface CommunityRepository {
     suspend fun getAllPosts(token: String): ResponseState<CommunityResponse>
-    suspend fun getPostById(token: String,id:Int): ResponseState<CommunityDetailResponse>
-    suspend fun getAllComments(token: String,id: Int): ResponseState<CommentsResponse>
-    suspend fun getCommentById(token: String,id: Int): ResponseState<CommentByIdResponse>
-    suspend fun addComment(token: String,id:Int,content:String): SingleEvent<ResponseState<MessageResponse>>
-    suspend fun addReply(token: String,id: Int,content: String): SingleEvent<ResponseState<MessageResponse>>
-    suspend fun addUpvote(token: String,id: Int): SingleEvent<ResponseState<MessageResponse>>
-    suspend fun addDownVote(token: String,id: Int): SingleEvent<ResponseState<MessageResponse>>
-    suspend fun likePost(token: String,id: Int): SingleEvent<ResponseState<MessageResponse>>
-    suspend fun unLikePost(token: String,id: Int): SingleEvent<ResponseState<MessageResponse>>
+    suspend fun getPostById(token: String,id:String): ResponseState<CommunityDetailResponse>
+    suspend fun getAllComments(token: String,id: String): ResponseState<CommentsResponse>
+    suspend fun getCommentById(token: String,id: String): ResponseState<CommentByIdResponse>
+    suspend fun addComment(token: String,id:String,content:String): SingleEvent<ResponseState<MessageResponse>>
+    suspend fun addReply(token: String,id: String,content: String): SingleEvent<ResponseState<MessageResponse>>
+    suspend fun addUpvote(token: String,id: String): SingleEvent<ResponseState<MessageResponse>>
+    suspend fun addDownVote(token: String,id: String): SingleEvent<ResponseState<MessageResponse>>
+    suspend fun likePost(token: String,id: String): SingleEvent<ResponseState<MessageResponse>>
+    suspend fun unLikePost(token: String,id: String): SingleEvent<ResponseState<MessageResponse>>
     suspend fun uploadPost(token: String,title: RequestBody,content: RequestBody,image:MultipartBody.Part): SingleEvent<ResponseState<AddPostResponse>>
 }
 
@@ -36,53 +36,53 @@ class CommunityRepositoryImpl @Inject constructor(private val apiService: ApiSer
     override suspend fun getAllPosts(token: String): ResponseState<CommunityResponse> =
         ApiCall.apiCall(context) { apiService.getPosts("Bearer $token") }
 
-    override suspend fun getPostById(token: String, id: Int): ResponseState<CommunityDetailResponse> =
+    override suspend fun getPostById(token: String, id: String): ResponseState<CommunityDetailResponse> =
         ApiCall.apiCall(context) { apiService.getPostById("Bearer $token", id) }
 
-    override suspend fun getAllComments(token: String, id: Int): ResponseState<CommentsResponse> =
+    override suspend fun getAllComments(token: String, id: String): ResponseState<CommentsResponse> =
         ApiCall.apiCall(context) { apiService.getAllComments("Bearer $token",id) }
 
     override suspend fun getCommentById(
         token: String,
-        id: Int
+        id: String
     ): ResponseState<CommentByIdResponse> =
         ApiCall.apiCall(context) { apiService.getCommentById("Bearer $token",id) }
 
     override suspend fun addComment(
         token: String,
-        id: Int,
+        id: String,
         content: String
     ): SingleEvent<ResponseState<MessageResponse>> =
         SingleEvent(ApiCall.apiCall(context) { apiService.addComments("Bearer $token",id, AddCommentRequest(content = content)) })
 
     override suspend fun addReply(
         token: String,
-        id: Int,
+        id: String,
         content: String
     ): SingleEvent<ResponseState<MessageResponse>> =
         SingleEvent(ApiCall.apiCall(context) { apiService.addReply("Bearer $token", id, AddCommentRequest(content)) })
 
     override suspend fun addUpvote(
         token: String,
-        id: Int
+        id: String
     ): SingleEvent<ResponseState<MessageResponse>> =
         SingleEvent(ApiCall.apiCall(context) { apiService.addUpvote("Bearer $token",id) })
 
     override suspend fun addDownVote(
         token: String,
-        id: Int
+        id: String
     ): SingleEvent<ResponseState<MessageResponse>> =
         SingleEvent(ApiCall.apiCall(context) { apiService.addDownVote("Bearer $token",id) })
 
     override suspend fun likePost(
         token: String,
-        id: Int
+        id: String
     ): SingleEvent<ResponseState<MessageResponse>> =
         SingleEvent(ApiCall.apiCall(context) { apiService.likePost("Bearer $token", id) })
 
     override suspend fun unLikePost(
         token: String,
-        id: Int
+        id: String
     ): SingleEvent<ResponseState<MessageResponse>> =
         SingleEvent(ApiCall.apiCall(context) { apiService.unLikePost("Bearer $token", id) })
 

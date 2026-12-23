@@ -4,11 +4,14 @@ import com.google.gson.annotations.SerializedName
 
 data class CommunityDetailResponse(
 
-	@field:SerializedName("post")
+	@field:SerializedName("data")
 	val post: Post,
 
 	@field:SerializedName("success")
-	val success: Boolean? = null
+	val success: Boolean? = null,
+
+	@field:SerializedName("message")
+	val message: String? = null
 )
 
 data class Post(
@@ -20,7 +23,7 @@ data class Post(
 	val comments: List<Comments?>? = null,
 
 	@field:SerializedName("user_id")
-	val userId: Int? = null,
+	val userId: String? = null,
 
 	@field:SerializedName("image_url")
 	val imageUrl: String? = null,
@@ -32,7 +35,7 @@ data class Post(
 	val likeCount: Int? = null,
 
 	@field:SerializedName("id")
-	val id: Int? = null,
+	val id: String? = null,
 
 	@field:SerializedName("title")
 	val title: String? = null,
@@ -53,7 +56,7 @@ data class Comments(
 	val createdAt: String? = null,
 
 	@field:SerializedName("id")
-	val id: Int? = null,
+	val id: String? = null,
 
 	@field:SerializedName("content")
 	val content: String? = null,

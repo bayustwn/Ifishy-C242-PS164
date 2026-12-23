@@ -46,7 +46,7 @@ class CommentsModalFragment : BottomSheetDialogFragment() {
 
         token = null
         email = null
-        val postId = arguments?.getInt("ID") ?: return
+        val postId = arguments?.getString("ID") ?: return
         dialog?.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
             ?.let { bottomSheet ->
                 BottomSheetBehavior.from(bottomSheet).state = BottomSheetBehavior.STATE_EXPANDED
@@ -77,9 +77,9 @@ class CommentsModalFragment : BottomSheetDialogFragment() {
                             this.adapter = commentsAdapter
                             this.layoutManager = LinearLayoutManager(requireActivity())
                             commentsAdapter.onItemClicked(object : PostsCommentsAdapter.OnClick {
-                                override fun onClickedItem(id: Int) {
+                                override fun onClickedItem(id: String) {
                                     val bundle = Bundle()
-                                    bundle.putInt("ID", id)
+                                    bundle.putString("ID", id)
                                     val replyDialog = ReplyModalFragment()
                                     replyDialog.arguments = bundle
                                     parentFragmentManager.commit {
@@ -88,11 +88,11 @@ class CommentsModalFragment : BottomSheetDialogFragment() {
                                     }
                                 }
 
-                                override fun like(id: Int) {
+                                override fun like(id: String) {
                                     token?.let { like(it, id) }
                                 }
 
-                                override fun unLike(id: Int) {
+                                override fun unLike(id: String) {
                                     token?.let { unLike(it, id) }
                                 }
                             })
@@ -226,7 +226,7 @@ class CommentsModalFragment : BottomSheetDialogFragment() {
         }
     }
 
-    private fun getAllComments(token: String, id: Int) {
+    private fun getAllComments(token: String, id: String) {
         communityViewModel.getAllComments(token, id)
     }
 
@@ -246,15 +246,15 @@ class CommentsModalFragment : BottomSheetDialogFragment() {
         }
     }
 
-    private fun addComment(token: String, id: Int, content: String) {
+    private fun addComment(token: String, id: String, content: String) {
         communityViewModel.addComments(token, id, content)
     }
 
-    private fun like(token: String,id: Int){
+    private fun like(token: String,id: String){
         communityViewModel.likePost(token,id)
     }
 
-    private fun unLike(token: String,id: Int){
+    private fun unLike(token: String,id: String){
         communityViewModel.unLikePost(token,id)
     }
 

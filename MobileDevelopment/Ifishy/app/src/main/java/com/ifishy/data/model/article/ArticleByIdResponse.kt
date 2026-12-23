@@ -20,7 +20,7 @@ data class Data(
 	val author: String? = null,
 
 	@field:SerializedName("id")
-	val id: Int? = null,
+	val id: String? = null,
 
 	@field:SerializedName("cover_image")
 	val coverImage: String? = null,

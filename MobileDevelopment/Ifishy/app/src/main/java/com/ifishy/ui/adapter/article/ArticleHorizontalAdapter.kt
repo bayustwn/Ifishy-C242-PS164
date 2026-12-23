@@ -52,7 +52,7 @@ class ArticleHorizontalAdapter(private val articles: List<DataItem>): RecyclerVi
     override fun getItemCount(): Int = articles.size
 
     interface OnClickArticle{
-        fun toDetail(id:Int)
+        fun toDetail(id:String)
     }
 
 }

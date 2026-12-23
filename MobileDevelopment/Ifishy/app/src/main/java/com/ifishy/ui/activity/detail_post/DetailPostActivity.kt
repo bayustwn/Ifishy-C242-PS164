@@ -29,7 +29,7 @@ class DetailPostActivity : AppCompatActivity(), View.OnClickListener {
     private val communityViewModel : CommunityViewModel by viewModels()
     private val preferencesViewModel: PreferenceViewModel by viewModels()
     private val bookmarkViewModel: BookmarkViewModel by viewModels()
-    private var id:Int?=null
+    private var id:String?=null
     private var token: String? = null
     private var bookmarkCallback: ((Boolean) -> Unit)? = null
 
@@ -42,7 +42,7 @@ class DetailPostActivity : AppCompatActivity(), View.OnClickListener {
         binding.back.setOnClickListener(this)
         binding.comments.setOnClickListener(this)
 
-        id = intent.getIntExtra(POST_ID,0)
+        id = intent.getStringExtra(POST_ID)
 
         communityViewModel.postById.observe(this@DetailPostActivity){response->
             when(response){
@@ -201,7 +201,7 @@ class DetailPostActivity : AppCompatActivity(), View.OnClickListener {
         }
     }
 
-    private fun getDetail(token:String, id:Int){
+    private fun getDetail(token:String, id:String){
         communityViewModel.getPostById(token,id)
     }
 
@@ -217,7 +217,7 @@ class DetailPostActivity : AppCompatActivity(), View.OnClickListener {
             binding.comments->{
                 val modal = CommentsModalFragment()
                 val bundle = Bundle()
-                id?.let { bundle.putInt("ID",it)}
+                id?.let { bundle.putString("ID",it)}
                 modal.arguments = bundle
                 modal.show(supportFragmentManager,modal::class.java.simpleName)
             }

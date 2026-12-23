@@ -4,6 +4,9 @@ import com.google.gson.annotations.SerializedName
 
 data class ResponseHistoryById(
 
+	@field:SerializedName("success")
+	val success: Boolean? = null,
+
 	@field:SerializedName("data")
 	val data: List<DataItem>? = null,
 
@@ -32,11 +35,11 @@ data class DataItem(
 	val scanTimestamp: String? = null,
 
 	@field:SerializedName("id")
-	val id: Int? = null,
+	val id: String? = null,
 
 	@field:SerializedName("userId")
-	val userId: Int? = null,
+	val userId: String? = null,
 
 	@field:SerializedName("validation")
-	val validation: Any? = null
+	val validation: String? = null
 )

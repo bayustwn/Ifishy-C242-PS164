@@ -31,7 +31,7 @@ class BookmarkArticleFragment : Fragment() {
     private val bookmarkViewModel: BookmarkViewModel by viewModels()
     private val articleViewModel: ArticleViewModel by viewModels()
     private val preferenceViewModel: PreferenceViewModel by viewModels()
-    private var bookmarkArticleIds: List<Int> = emptyList()
+    private var bookmarkArticleIds: List<String> = emptyList()
     private var activeToken: String? = null
 
     override fun onCreateView(
@@ -94,7 +94,7 @@ class BookmarkArticleFragment : Fragment() {
                         binding.rvArticle.adapter = adapter
                         binding.rvArticle.layoutManager = LinearLayoutManager(requireActivity())
                         adapter.onItemClicked(object : ArticleVerticalAdapter.OnClickArticlesVertical{
-                            override fun toDetail(id: Int) {
+                            override fun toDetail(id: String) {
                                 startActivity(Intent(requireContext(),DetailArticleActivity::class.java)
                                     .putExtra(DetailArticleActivity.ID,id)
                                 )

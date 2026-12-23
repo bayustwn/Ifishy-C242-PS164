@@ -41,7 +41,6 @@ class ResultActivity : AppCompatActivity() {
             finish()
         }
 
-        val id = intent.getIntExtra(ID,0)
         val name = intent.getStringExtra(DISEASE_NAME)
         val cause = intent.getStringExtra(DISEASE_CAUSE)
         val treatment = intent.getStringExtra(DISEASE_TREATMENT)

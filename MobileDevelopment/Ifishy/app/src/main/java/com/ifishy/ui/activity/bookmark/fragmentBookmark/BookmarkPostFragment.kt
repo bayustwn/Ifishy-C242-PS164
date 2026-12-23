@@ -30,7 +30,7 @@ class BookmarkPostFragment : Fragment() {
     private val preferenceViewModel: PreferenceViewModel by viewModels()
     private val adapter by lazy { CommunityPostsBookmarkAdapter() }
     private var activeToken: String? = null
-    private var bookmarkPostIds: List<Int> = emptyList()
+    private var bookmarkPostIds: List<String> = emptyList()
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -49,7 +49,7 @@ class BookmarkPostFragment : Fragment() {
         binding.rvPost.adapter = adapter
         binding.rvPost.layoutManager = LinearLayoutManager(requireActivity())
         adapter.onItemClicked(object : CommunityPostsBookmarkAdapter.OnClick {
-            override fun getDetail(id: Int?) {
+            override fun getDetail(id: String?) {
                 val postId = id ?: return
                 startActivity(
                     Intent(requireContext(), DetailPostActivity::class.java)

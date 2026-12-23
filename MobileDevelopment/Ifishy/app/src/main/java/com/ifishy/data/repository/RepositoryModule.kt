@@ -21,6 +21,7 @@ import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.components.ViewModelComponent
+import okhttp3.OkHttpClient
 import javax.inject.Named
 
 @Module
@@ -68,8 +69,8 @@ object RepositoryModule {
 
     @Provides
     @Named("HistoryRepository")
-    fun provideHistoryRepo(apiService: ApiService,context: Application): HistoryRepository {
-        return HistoryRepositoryImpl(apiService,context)
+    fun provideHistoryRepo(apiService: ApiService, okHttpClient: OkHttpClient, context: Application): HistoryRepository {
+        return HistoryRepositoryImpl(apiService, okHttpClient, context)
     }
 
 }

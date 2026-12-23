@@ -58,7 +58,7 @@ class ProfilePost : Fragment() {
             layoutManager = LinearLayoutManager(requireActivity())
         }
         adapter.onItemClicked(object : CommunityPostsAdapter.OnClick {
-            override fun getDetail(id: Int?) {
+            override fun getDetail(id: String?) {
                 val postId = id ?: return
                 startActivity(
                     Intent(requireActivity(), DetailPostActivity::class.java)
@@ -66,12 +66,12 @@ class ProfilePost : Fragment() {
                 )
             }
 
-            override fun upVote(id: Int?) {
+            override fun upVote(id: String?) {
                 val postId = id ?: return
                 this@ProfilePost.token?.let { upVote(it, postId) }
             }
 
-            override fun downVote(id: Int?) {
+            override fun downVote(id: String?) {
                 val postId = id ?: return
                 this@ProfilePost.token?.let { downVote(it, postId) }
             }
@@ -148,11 +148,11 @@ class ProfilePost : Fragment() {
         communityViewModel.getAllPosts(token)
     }
 
-    private fun upVote(token: String, id: Int) {
+    private fun upVote(token: String, id: String) {
         communityViewModel.addUpvote(token, id)
     }
 
-    private fun downVote(token: String, id: Int) {
+    private fun downVote(token: String, id: String) {
         communityViewModel.addDownVote(token, id)
     }
 

@@ -17,9 +17,14 @@ import com.ifishy.data.model.community.response.CommunityDetailResponse
 import com.ifishy.data.model.community.response.CommunityResponse
 import com.ifishy.data.model.history.ResponseHistory
 import com.ifishy.data.model.history.ResponseHistoryById
+import com.ifishy.data.model.history.SaveScanHistoryRequest
 import com.ifishy.data.model.profile.request.EditProfileRequest
 import com.ifishy.data.model.profile.response.ProfileResponse
 import com.ifishy.data.model.profile.response.UpdatePhotoProfileResponse
+import com.ifishy.data.model.upload.CompleteUploadRequest
+import com.ifishy.data.model.upload.CompleteUploadResponse
+import com.ifishy.data.model.upload.PresignUploadRequest
+import com.ifishy.data.model.upload.PresignUploadResponse
 import okhttp3.MultipartBody
 import okhttp3.RequestBody
 import retrofit2.http.Body
@@ -45,7 +50,7 @@ interface ApiService {
     suspend fun getAllArticle(): ArticleResponse
 
     @GET("articles/{id}")
-    suspend fun getArticleById(@Path("id") id:Int): ArticleByIdResponse
+    suspend fun getArticleById(@Path("id") id: String): ArticleByIdResponse
 
     @GET("profile/{email}")
     suspend fun getProfile(
@@ -59,11 +64,11 @@ interface ApiService {
     @GET("community/posts/{id}")
     suspend fun getPostById(
         @Header("Authorization") token: String,
-        @Path("id") id: Int
+        @Path("id") id: String
     ): CommunityDetailResponse
 
     @GET("bookmarks")
-    suspend fun getAllBookmark(@Header("Authorization") token:String): BookmarkResponse
+    suspend fun getAllBookmark(@Header("Authorization") token: String): BookmarkResponse
 
     @POST("bookmark")
     suspend fun setBookmark(@Header("Authorization") token: String, @Body item: BookmarkRequest): MessageResponse
@@ -72,60 +77,60 @@ interface ApiService {
     suspend fun deleteBookmark(@Header("Authorization") token: String, @Body item: BookmarkRequest): MessageResponse
 
     @PUT("update")
-    suspend fun editProfile(@Header("Authorization") token: String,@Body userData: EditProfileRequest): MessageResponse
+    suspend fun editProfile(@Header("Authorization") token: String, @Body userData: EditProfileRequest): MessageResponse
 
     @Multipart
     @PUT("update-photo-profile")
-    suspend fun updateProfile(@Header("Authorization") token: String,@Part image:MultipartBody.Part): UpdatePhotoProfileResponse
+    suspend fun updateProfile(@Header("Authorization") token: String, @Part image: MultipartBody.Part): UpdatePhotoProfileResponse
 
     @GET("community/posts/{id}/comments")
     suspend fun getAllComments(
         @Header("Authorization") token: String,
-        @Path("id") postId: Int
+        @Path("id") postId: String
     ): CommentsResponse
 
     @GET("community/comments/{id}")
     suspend fun getCommentById(
         @Header("Authorization") token: String,
-        @Path("id") commentsId: Int
+        @Path("id") commentsId: String
     ): CommentByIdResponse
 
     @POST("community/posts/{id}/comments")
     suspend fun addComments(
         @Header("Authorization") token: String,
-        @Path("id") postId: Int,
+        @Path("id") postId: String,
         @Body content: AddCommentRequest
     ): MessageResponse
 
     @POST("comments/{id}/reply")
     suspend fun addReply(
         @Header("Authorization") token: String,
-        @Path("id") commentId: Int,
+        @Path("id") commentId: String,
         @Body content: AddCommentRequest
     ): MessageResponse
 
     @POST("community/posts/{id}/upvote")
     suspend fun addUpvote(
         @Header("Authorization") token: String,
-        @Path("id") postId: Int
+        @Path("id") postId: String
     ): MessageResponse
 
     @POST("community/posts/{id}/downvote")
     suspend fun addDownVote(
         @Header("Authorization") token: String,
-        @Path("id") postId: Int
+        @Path("id") postId: String
     ): MessageResponse
 
     @POST("comments/{id}/like")
     suspend fun likePost(
         @Header("Authorization") token: String,
-        @Path("id") commentId: Int
+        @Path("id") commentId: String
     ): MessageResponse
 
     @DELETE("comments/{id}/like")
     suspend fun unLikePost(
         @Header("Authorization") token: String,
-        @Path("id") commentId: Int
+        @Path("id") commentId: String
     ): MessageResponse
 
     @Multipart
@@ -133,24 +138,31 @@ interface ApiService {
     suspend fun uploadPost(
         @Header("Authorization") token: String,
         @Part("title") title: RequestBody,
-        @Part("content") content:RequestBody,
+        @Part("content") content: RequestBody,
         @Part image: MultipartBody.Part
     ): AddPostResponse
 
-    @Multipart
+    @POST("uploads/presign")
+    suspend fun presignUpload(
+        @Header("Authorization") token: String,
+        @Body request: PresignUploadRequest
+    ): PresignUploadResponse
+
+    @POST("uploads/complete")
+    suspend fun completeUpload(
+        @Header("Authorization") token: String,
+        @Body request: CompleteUploadRequest
+    ): CompleteUploadResponse
+
     @POST("scan-history")
     suspend fun saveScanHistory(
-        @Part fishImage: MultipartBody.Part,
-        @Part("userId") userId: RequestBody,
-        @Part("disease") disease: RequestBody,
-        @Part("confidence") confidence: RequestBody,
-        @Part("description") desc: RequestBody,
-        @Part("treatment") treat: RequestBody,
-        @Part("validation") validation:RequestBody
+        @Header("Authorization") token: String,
+        @Body request: SaveScanHistoryRequest
     ): ResponseHistory
 
     @GET("scan-history/{id}")
     suspend fun getScanHistory(
-        @Path("id") userId : Int
+        @Header("Authorization") token: String,
+        @Path("id") userId: String
     ): ResponseHistoryById
 }

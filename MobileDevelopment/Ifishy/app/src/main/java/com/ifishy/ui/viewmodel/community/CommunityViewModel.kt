@@ -36,7 +36,7 @@ class CommunityViewModel @Inject constructor(@Named ("CommunityRepository") priv
     var imagePost: Uri?=null
     val uploadPost: MutableLiveData<SingleEvent<ResponseState<AddPostResponse>>> = MutableLiveData()
 
-    fun getCommentById(token: String,id: Int){
+    fun getCommentById(token: String,id: String){
         viewModelScope.launch {
             commentById.value = ResponseState.Loading
 
@@ -55,7 +55,7 @@ class CommunityViewModel @Inject constructor(@Named ("CommunityRepository") priv
         }
     }
 
-    fun getPostById(token: String,id:Int){
+    fun getPostById(token: String,id:String){
         viewModelScope.launch {
             postById.value = ResponseState.Loading
 
@@ -64,7 +64,7 @@ class CommunityViewModel @Inject constructor(@Named ("CommunityRepository") priv
         }
     }
 
-    fun getAllComments(token: String,id: Int){
+    fun getAllComments(token: String,id: String){
         viewModelScope.launch {
             comments.value = ResponseState.Loading
 
@@ -73,7 +73,7 @@ class CommunityViewModel @Inject constructor(@Named ("CommunityRepository") priv
         }
     }
 
-    fun addComments(token: String,id: Int,content:String){
+    fun addComments(token: String,id: String,content:String){
         viewModelScope.launch {
             addComment.value = SingleEvent(ResponseState.Loading)
 
@@ -82,7 +82,7 @@ class CommunityViewModel @Inject constructor(@Named ("CommunityRepository") priv
         }
     }
 
-    fun addReply(token: String,id: Int,content: String){
+    fun addReply(token: String,id: String,content: String){
         viewModelScope.launch {
             addReply.value = SingleEvent(ResponseState.Loading)
 
@@ -91,7 +91,7 @@ class CommunityViewModel @Inject constructor(@Named ("CommunityRepository") priv
         }
     }
 
-    fun addUpvote(token: String,id: Int){
+    fun addUpvote(token: String,id: String){
         viewModelScope.launch {
             addUpvote.value = SingleEvent(ResponseState.Loading)
 
@@ -100,7 +100,7 @@ class CommunityViewModel @Inject constructor(@Named ("CommunityRepository") priv
         }
     }
 
-    fun addDownVote(token: String,id: Int){
+    fun addDownVote(token: String,id: String){
         viewModelScope.launch {
             addDownVote.value = SingleEvent(ResponseState.Loading)
 
@@ -109,7 +109,7 @@ class CommunityViewModel @Inject constructor(@Named ("CommunityRepository") priv
         }
     }
 
-    fun likePost(token: String,id: Int){
+    fun likePost(token: String,id: String){
         viewModelScope.launch {
             likePost.value = SingleEvent(ResponseState.Loading)
 
@@ -118,7 +118,7 @@ class CommunityViewModel @Inject constructor(@Named ("CommunityRepository") priv
         }
     }
 
-    fun unLikePost(token: String,id: Int){
+    fun unLikePost(token: String,id: String){
         viewModelScope.launch {
             unLikePost.value = SingleEvent(ResponseState.Loading)
 

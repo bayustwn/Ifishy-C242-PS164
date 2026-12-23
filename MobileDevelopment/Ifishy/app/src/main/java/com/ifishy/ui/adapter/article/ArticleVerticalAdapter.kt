@@ -59,7 +59,7 @@ class ArticleVerticalAdapter(private var articles: List<DataItem>, private val s
     override fun getItemCount(): Int = minOf(size ?: articles.size, articles.size).coerceAtLeast(0)
 
     interface OnClickArticlesVertical{
-        fun toDetail(id:Int)
+        fun toDetail(id:String)
     }
 
 }

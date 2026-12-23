@@ -119,7 +119,7 @@ class ListArticleActivity : AppCompatActivity() {
                             )
                         }
                         this@ListArticleActivity.adapter?.onItemClicked(object : ArticleVerticalAdapter.OnClickArticlesVertical{
-                            override fun toDetail(id: Int) {
+                            override fun toDetail(id: String) {
                                 startActivity(Intent(this@ListArticleActivity,DetailArticleActivity::class.java)
                                     .putExtra(DetailArticleActivity.ID,id)
                                 )

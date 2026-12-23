@@ -40,7 +40,7 @@ class DetailArticleActivity : AppCompatActivity() {
 
         binding.back.setOnClickListener { finish() }
 
-        val id = intent.getIntExtra(ID,0)
+        val id = intent.getStringExtra(ID)
 
         articleViewModel.articleById.observe(this@DetailArticleActivity){response->
             when(response){
@@ -145,19 +145,20 @@ class DetailArticleActivity : AppCompatActivity() {
 
         binding.bookmarkButton.setOnClickListener {
             val currentToken = token ?: return@setOnClickListener
+            val articleId = id ?: return@setOnClickListener
             bookmarkCallback = { isBookmark ->
                 if (isBookmark){
-                    removeBookmark(currentToken,BookmarkRequest(id,"article"))
+                    removeBookmark(currentToken,BookmarkRequest(articleId,"article"))
                     binding.bookmarkButton.setImageResource(R.drawable.bookmark_false)
                 }else{
-                    setBookmark(currentToken,BookmarkRequest(id,"article"))
+                    setBookmark(currentToken,BookmarkRequest(articleId,"article"))
                     binding.bookmarkButton.setImageResource(R.drawable.bookmark_true)
                 }
             }
             isBookmarked(currentToken)
         }
 
-        getArticleById(id)
+        id?.let { getArticleById(it) }
 
         preferenceViewModel.token.observe(this){token->
             this.token = token
@@ -197,7 +198,7 @@ class DetailArticleActivity : AppCompatActivity() {
         bookmarkViewModel.deleteBookmark(token,item)
     }
 
-    private fun getArticleById(id:Int){
+    private fun getArticleById(id:String){
         articleViewModel.getArticleById(id)
     }
 

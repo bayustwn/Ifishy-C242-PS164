@@ -99,9 +99,9 @@ class PostsCommentsAdapter :
     }
 
     interface OnClick {
-        fun onClickedItem(id: Int)
-        fun like(id: Int)
-        fun unLike(id: Int)
+        fun onClickedItem(id: String)
+        fun like(id: String)
+        fun unLike(id: String)
     }
 
 }

@@ -11,14 +11,14 @@ import javax.inject.Inject
 
 interface ArticleRepository {
     suspend fun getAllArticle(): ResponseState<ArticleResponse>
-    suspend fun getArticleById(id:Int):ResponseState<ArticleByIdResponse>
+    suspend fun getArticleById(id:String):ResponseState<ArticleByIdResponse>
 }
 
 class ArticleRepositoryImpl @Inject constructor(private val apiService: ApiService,@ApplicationContext private val context: Application) : ArticleRepository {
     override suspend fun getAllArticle(): ResponseState<ArticleResponse> =
         ApiCall.apiCall(context) { apiService.getAllArticle() }
 
-    override suspend fun getArticleById(id: Int): ResponseState<ArticleByIdResponse> =
+    override suspend fun getArticleById(id: String): ResponseState<ArticleByIdResponse> =
         ApiCall.apiCall(context) { apiService.getArticleById(id) }
 
 }
