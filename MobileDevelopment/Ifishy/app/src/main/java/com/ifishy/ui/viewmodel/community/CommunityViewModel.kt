@@ -37,6 +37,7 @@ class CommunityViewModel @Inject constructor(@Named ("CommunityRepository") priv
     val unLikePost: MutableLiveData<SingleEvent<ResponseState<MessageResponse>>> = MutableLiveData()
     var imagePost: Uri?=null
     val uploadPost: MutableLiveData<SingleEvent<ResponseState<AddPostResponse>>> = MutableLiveData()
+    val updatePost: MutableLiveData<SingleEvent<ResponseState<MessageResponse>>> = MutableLiveData()
 
     fun getCommentById(token: String,id: String){
         viewModelScope.launch {
@@ -162,6 +163,15 @@ class CommunityViewModel @Inject constructor(@Named ("CommunityRepository") priv
 
             val response = communityRepository.uploadPost(token, title, content, image)
             uploadPost.postValue(response)
+        }
+    }
+
+    fun updatePost(token: String, id: String, title: String, content: String, image: File?) {
+        viewModelScope.launch {
+            updatePost.value = SingleEvent(ResponseState.Loading)
+
+            val response = communityRepository.updatePost(token, id, title, content, image)
+            updatePost.postValue(response)
         }
     }
 }

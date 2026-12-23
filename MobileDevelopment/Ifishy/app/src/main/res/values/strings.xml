@@ -152,5 +152,8 @@
     <string name="tidak_ada_data_untuk_tanggal">Tidak ada data untuk tanggal %1$s</string>
     <string name="pilih">Pilih</string>
     <string name="batal">Batal</string>
+    <string name="edit_post_title">Edit Postingan</string>
+    <string name="edit_post_success">Postingan berhasil diperbarui</string>
+    <string name="edit_post_failed">Gagal memperbarui postingan</string>
 
 </resources>

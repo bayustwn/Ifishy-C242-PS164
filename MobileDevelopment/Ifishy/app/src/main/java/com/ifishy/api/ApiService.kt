@@ -13,6 +13,7 @@ import com.ifishy.data.model.comments.CommentByIdResponse
 import com.ifishy.data.model.comments.CommentsResponse
 import com.ifishy.data.model.comments.request.AddCommentRequest
 import com.ifishy.data.model.community.request.CreatePostRequest
+import com.ifishy.data.model.community.request.UpdatePostRequest
 import com.ifishy.data.model.community.response.AddPostResponse
 import com.ifishy.data.model.community.response.CommunityDetailResponse
 import com.ifishy.data.model.community.response.CommunityResponse
@@ -162,6 +163,13 @@ interface ApiService {
         @Header("Authorization") token: String,
         @Body request: CreatePostRequest
     ): AddPostResponse
+
+    @PUT("community/posts/{id}")
+    suspend fun updatePost(
+        @Header("Authorization") token: String,
+        @Path("id") postId: String,
+        @Body request: UpdatePostRequest
+    ): MessageResponse
 
     @POST("uploads/presign")
     suspend fun presignUpload(

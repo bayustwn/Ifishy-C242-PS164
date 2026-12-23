@@ -5,12 +5,14 @@ import com.google.gson.JsonParser
 import com.ifishy.data.model.bookmark.BookmarkResponse
 import com.ifishy.data.model.comments.CommentsResponse
 import com.ifishy.data.model.community.request.CreatePostRequest
+import com.ifishy.data.model.community.request.UpdatePostRequest
 import com.ifishy.data.model.community.response.AddPostResponse
 import com.ifishy.data.model.community.response.CommunityResponse
 import com.ifishy.data.model.profile.request.UpdatePhotoProfileRequest
 import com.ifishy.data.model.profile.response.ProfileResponse
 import com.ifishy.data.model.profile.response.UpdatePhotoProfileResponse
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
@@ -66,6 +68,36 @@ class ContractModelsTest {
 
         assertEquals(setOf("imageKey"), json.keySet())
         assertEquals("avatars/user-id/avatar-id.jpg", json.get("imageKey").asString)
+    }
+
+    @Test
+    fun updatePostRequest_serializesImageKeyWhenReplacementProvided() {
+        val json = JsonParser.parseString(
+            gson.toJson(
+                UpdatePostRequest(
+                    title = "Judul baru",
+                    content = "Isi baru",
+                    imageKey = "posts/user-id/new.jpg"
+                )
+            )
+        ).asJsonObject
+
+        assertEquals(setOf("title", "content", "imageKey"), json.keySet())
+        assertEquals("Judul baru", json.get("title").asString)
+        assertEquals("Isi baru", json.get("content").asString)
+        assertEquals("posts/user-id/new.jpg", json.get("imageKey").asString)
+    }
+
+    @Test
+    fun updatePostRequest_omitsImageKeyWhenNoReplacementProvided() {
+        val json = JsonParser.parseString(
+            gson.toJson(UpdatePostRequest(title = "Judul baru", content = "Isi baru"))
+        ).asJsonObject
+
+        assertEquals(setOf("title", "content"), json.keySet())
+        assertEquals("Judul baru", json.get("title").asString)
+        assertEquals("Isi baru", json.get("content").asString)
+        assertFalse(json.has("imageKey"))
     }
 
     @Test

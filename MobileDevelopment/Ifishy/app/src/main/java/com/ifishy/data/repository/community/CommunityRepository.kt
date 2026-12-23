@@ -7,6 +7,7 @@ import com.ifishy.data.model.comments.CommentByIdResponse
 import com.ifishy.data.model.comments.CommentsResponse
 import com.ifishy.data.model.comments.request.AddCommentRequest
 import com.ifishy.data.model.community.request.CreatePostRequest
+import com.ifishy.data.model.community.request.UpdatePostRequest
 import com.ifishy.data.model.community.response.AddPostResponse
 import com.ifishy.data.model.community.response.CommunityDetailResponse
 import com.ifishy.data.model.community.response.CommunityResponse
@@ -34,6 +35,7 @@ interface CommunityRepository {
     suspend fun likePost(token: String,id: String): SingleEvent<ResponseState<MessageResponse>>
     suspend fun unLikePost(token: String,id: String): SingleEvent<ResponseState<MessageResponse>>
     suspend fun uploadPost(token: String, title: String, content: String, image: File): SingleEvent<ResponseState<AddPostResponse>>
+    suspend fun updatePost(token: String, id: String, title: String, content: String, image: File?): SingleEvent<ResponseState<MessageResponse>>
 }
 
 class CommunityRepositoryImpl @Inject constructor(
@@ -128,6 +130,24 @@ class CommunityRepositoryImpl @Inject constructor(
             apiService.uploadPost(
                 "Bearer $token",
                 CreatePostRequest(title = title, content = content, imageKey = imageKey)
+            )
+        })
+
+    override suspend fun updatePost(
+        token: String,
+        id: String,
+        title: String,
+        content: String,
+        image: File?
+    ): SingleEvent<ResponseState<MessageResponse>> =
+        SingleEvent(ApiCall.apiCall(context) {
+            val imageKey = image?.let {
+                uploadRepository.uploadImage(token, it, UploadRepository.PURPOSE_POST)
+            }
+            apiService.updatePost(
+                "Bearer $token",
+                id,
+                UpdatePostRequest(title = title, content = content, imageKey = imageKey)
             )
         })
 }

@@ -14,6 +14,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.lifecycleScope
+import com.bumptech.glide.Glide
 import com.ifishy.R
 import com.ifishy.data.preference.PreferenceViewModel
 import com.ifishy.databinding.ActivityAddPostBinding
@@ -35,7 +36,13 @@ class AddPostActivity : AppCompatActivity(), View.OnClickListener {
     private val communityViewModel: CommunityViewModel by viewModels()
     private val preferenceViewModel: PreferenceViewModel by viewModels()
     private var token: String = ""
+    private var editPostId: String? = null
+    private var initialTitle: String = ""
+    private var initialContent: String = ""
+    private var existingImageUrl: String? = null
 
+    private val isEditMode: Boolean
+        get() = editPostId != null
 
     private val launchPicker = registerForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -56,6 +63,11 @@ class AddPostActivity : AppCompatActivity(), View.OnClickListener {
         supportActionBar?.hide()
         binding = ActivityAddPostBinding.inflate(layoutInflater)
         setContentView(binding.root)
+
+        editPostId = intent.getStringExtra(EXTRA_POST_ID)
+        initialTitle = intent.getStringExtra(EXTRA_TITLE).orEmpty()
+        initialContent = intent.getStringExtra(EXTRA_CONTENT).orEmpty()
+        existingImageUrl = intent.getStringExtra(EXTRA_IMAGE_URL)
 
         preferenceViewModel.token.observe(this@AddPostActivity){ value->
             token = value.orEmpty()
@@ -87,9 +99,51 @@ class AddPostActivity : AppCompatActivity(), View.OnClickListener {
             }
         }
 
+        communityViewModel.updatePost.observe(this@AddPostActivity) { event ->
+            event.getContentIfNotHandled()?.let { response ->
+                when (response) {
+                    is ResponseState.Loading -> {
+                        isLoading(true)
+                    }
+                    is ResponseState.Success -> {
+                        isLoading(false)
+                        Dialog.messageDialog(
+                            supportFragmentManager,
+                            getString(R.string.edit_post_title),
+                            response.data.message ?: getString(R.string.edit_post_success)
+                        ) {
+                            setResult(Activity.RESULT_OK)
+                            finish()
+                        }
+                    }
+                    is ResponseState.Error -> {
+                        isLoading(false)
+                        binding.send.isEnabled = true
+                        Dialog.messageDialog(
+                            supportFragmentManager,
+                            getString(R.string.edit_post_failed),
+                            response.message
+                        )
+                    }
+                }
+            }
+        }
+
         binding.cover.apply {
             this.setImageURI(communityViewModel.imagePost)
             this.setOnClickListener(this@AddPostActivity)
+        }
+        if (isEditMode) {
+            binding.title.setText(initialTitle)
+            binding.content.setText(initialContent)
+            if (communityViewModel.imagePost == null) {
+                existingImageUrl?.takeIf { it.isNotBlank() }?.let { url ->
+                    Glide.with(this@AddPostActivity)
+                        .load(url)
+                        .placeholder(R.drawable.upload_placeholder)
+                        .into(binding.cover)
+                }
+            }
         }
         binding.send.setOnClickListener(this)
         binding.back.setOnClickListener(this)
@@ -130,11 +184,38 @@ class AddPostActivity : AppCompatActivity(), View.OnClickListener {
         }
     }
 
+    private fun update(token: String) {
+        val postId = editPostId ?: return
+        val title = binding.title.text.toString().trim()
+        val content = binding.content.text.toString().trim()
+        val imageUri = communityViewModel.imagePost
+        if (imageUri == null) {
+            communityViewModel.updatePost(token, postId, title, content, null)
+            return
+        }
+        lifecycleScope.launch {
+            val file = withContext(Dispatchers.IO) {
+                ImageProcessing.prepareImage(
+                    applicationContext,
+                    imageUri,
+                    File(cacheDir, "post_img_temp"),
+                    quality = 85,
+                    maxDimension = 1600
+                )
+            }
+            if (file == null) {
+                showUploadFailure()
+                return@launch
+            }
+            communityViewModel.updatePost(token, postId, title, content, file)
+        }
+    }
+
     private fun showUploadFailure() {
         binding.send.isEnabled = true
         Dialog.messageDialog(
             supportFragmentManager,
-            getString(R.string.error_upload),
+            getString(if (isEditMode) R.string.edit_post_failed else R.string.error_upload),
             getString(R.string.no_image_selected)
         )
     }
@@ -142,6 +223,9 @@ class AddPostActivity : AppCompatActivity(), View.OnClickListener {
     private fun isFormNotEmpty(): Boolean{
         return binding.title.text.isNotEmpty() && binding.content.text.isNotEmpty() && communityViewModel.imagePost != null
     }
+
+    private fun isEditFormValid(): Boolean =
+        isEditPostFormValid(binding.title.text.toString(), binding.content.text.toString())
 
     private fun isEmpty():Boolean{
         return binding.title.text.trim().isNotEmpty() || binding.content.text.trim().isNotEmpty() || communityViewModel.imagePost != null
@@ -155,7 +239,17 @@ class AddPostActivity : AppCompatActivity(), View.OnClickListener {
             }
             binding.send->{
                 binding.send.isEnabled = false
-                if (isFormNotEmpty() && token.isNotEmpty()){
+                if (isEditMode) {
+                    if (isEditFormValid() && token.isNotEmpty()) {
+                        update(token)
+                    } else {
+                        binding.send.isEnabled = true
+                        if (!isEditFormValid()) {
+                            Dialog.messageDialog(supportFragmentManager,getString(R.string.error_upload),
+                                getString(R.string.form_empty))
+                        }
+                    }
+                } else if (isFormNotEmpty() && token.isNotEmpty()){
                     upload(token)
                 }else{
                     binding.send.isEnabled = true
@@ -166,7 +260,23 @@ class AddPostActivity : AppCompatActivity(), View.OnClickListener {
                 }
             }
             binding.back->{
-                if (isEmpty()){
+                if (isEditMode) {
+                    if (hasUnsavedPostEdit(
+                            binding.title.text.toString(),
+                            binding.content.text.toString(),
+                            initialTitle,
+                            initialContent,
+                            communityViewModel.imagePost != null
+                        )
+                    ) {
+                        Dialog.confirmDialog(supportFragmentManager,
+                            getString(R.string.are_you_sure), getString(R.string.post_not_save)){
+                            finish()
+                        }
+                    } else {
+                        finish()
+                    }
+                } else if (isEmpty()){
                     Dialog.confirmDialog(supportFragmentManager,
                         getString(R.string.are_you_sure), getString(R.string.post_not_save)){
                         finish()
@@ -176,5 +286,12 @@ class AddPostActivity : AppCompatActivity(), View.OnClickListener {
                 }
             }
         }
+    }
+
+    companion object {
+        const val EXTRA_POST_ID = "EDIT_POST_ID"
+        const val EXTRA_TITLE = "EDIT_POST_TITLE"
+        const val EXTRA_CONTENT = "EDIT_POST_CONTENT"
+        const val EXTRA_IMAGE_URL = "EDIT_POST_IMAGE_URL"
     }
 }
