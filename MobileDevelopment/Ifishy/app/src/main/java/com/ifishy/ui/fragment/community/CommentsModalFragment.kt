@@ -13,12 +13,14 @@ import com.bumptech.glide.Glide
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.ifishy.R
+import com.ifishy.data.model.comments.MessageResponse
 import com.ifishy.data.preference.PreferenceViewModel
 import com.ifishy.databinding.FragmentCommentsModalBinding
 import com.ifishy.ui.adapter.comments.PostsCommentsAdapter
 import com.ifishy.ui.viewmodel.community.CommunityViewModel
 import com.ifishy.ui.viewmodel.profile.ProfileViewModel
 import com.ifishy.utils.ResponseState
+import com.ifishy.utils.SingleEvent
 import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
@@ -184,11 +186,11 @@ class CommentsModalFragment : BottomSheetDialogFragment() {
         }
 
         communityViewModel.likePost.observe(viewLifecycleOwner){event->
-            event.getContentIfNotHandled()
+            handleLikeResponse(event, postId)
         }
 
         communityViewModel.unLikePost.observe(viewLifecycleOwner){event->
-            event.getContentIfNotHandled()
+            handleLikeResponse(event, postId)
         }
 
         preferenceViewModel.token.observe(viewLifecycleOwner) { token ->
@@ -206,6 +208,29 @@ class CommentsModalFragment : BottomSheetDialogFragment() {
             if (binding.commentsContent.text.isNotEmpty()) {
                 token?.let {
                     addComment(it, postId, binding.commentsContent.text.toString())
+                }
+            }
+        }
+    }
+
+    private fun handleLikeResponse(
+        event: SingleEvent<ResponseState<MessageResponse>>,
+        postId: String
+    ) {
+        event.getContentIfNotHandled()?.let { response ->
+            when (response) {
+                is ResponseState.Loading -> Unit
+                is ResponseState.Success -> token?.let { getAllComments(it, postId) }
+                is ResponseState.Error -> {
+                    token?.let { getAllComments(it, postId) }
+                    if (response.code != "ALREADY_LIKED" && response.code != "NOT_LIKED") {
+                        Toast.makeText(
+                            requireActivity(),
+                            response.message,
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    Unit
                 }
             }
         }

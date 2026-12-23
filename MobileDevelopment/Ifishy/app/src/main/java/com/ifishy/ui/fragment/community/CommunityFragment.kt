@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
+import android.widget.Toast
 import androidx.fragment.app.Fragment
 import android.view.LayoutInflater
 import android.view.View
@@ -18,6 +19,7 @@ import com.ifishy.databinding.FragmentCommunityBinding
 import com.ifishy.ui.activity.add_post.AddPostActivity
 import com.ifishy.ui.activity.detail_post.DetailPostActivity
 import com.ifishy.ui.adapter.community.post.CommunityPostsAdapter
+import com.ifishy.ui.adapter.community.post.VoteErrorCodes
 import com.ifishy.ui.viewmodel.community.CommunityViewModel
 import com.ifishy.utils.ResponseState
 import dagger.hilt.android.AndroidEntryPoint
@@ -68,6 +70,16 @@ class CommunityFragment : Fragment() {
                 val postId = id ?: return
                 this@CommunityFragment.token?.let { downVote(it, postId) }
             }
+
+            override fun removeUpVote(id: String?) {
+                val postId = id ?: return
+                this@CommunityFragment.token?.let { removeUpVote(it, postId) }
+            }
+
+            override fun removeDownVote(id: String?) {
+                val postId = id ?: return
+                this@CommunityFragment.token?.let { removeDownVote(it, postId) }
+            }
         })
 
         communityViewModel.posts.observe(viewLifecycleOwner) { response ->
@@ -91,10 +103,7 @@ class CommunityFragment : Fragment() {
                             this.visibility = View.GONE
                             this.text = ""
                         }
-                        response.data.posts?.let {
-                            adapter.submitData(it)
-                            listCommunity = it
-                        }
+                        response.data.posts?.let { submitPosts(it) }
                     }
 
                 }
@@ -111,15 +120,30 @@ class CommunityFragment : Fragment() {
             }
         }
 
-        communityViewModel.addUpvote.observe(viewLifecycleOwner) { event ->
-            if (event.getContentIfNotHandled() is ResponseState.Success) {
-                token?.let { getALlPosts(it) }
-            }
-        }
-
-        communityViewModel.addDownVote.observe(viewLifecycleOwner) { event ->
-            if (event.getContentIfNotHandled() is ResponseState.Success) {
-                token?.let { getALlPosts(it) }
+        listOf(
+            communityViewModel.addUpvote,
+            communityViewModel.addDownVote,
+            communityViewModel.removeUpvote,
+            communityViewModel.removeDownVote
+        ).forEach { voteEvent ->
+            voteEvent.observe(viewLifecycleOwner) { event ->
+                event.getContentIfNotHandled()?.let { response ->
+                    when (response) {
+                        is ResponseState.Loading -> Unit
+                        is ResponseState.Success -> token?.let { getALlPosts(it) }
+                        is ResponseState.Error -> {
+                            token?.let { getALlPosts(it) }
+                            if (response.code !in VoteErrorCodes.DESYNC) {
+                                Toast.makeText(
+                                    requireContext(),
+                                    response.message,
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                            Unit
+                        }
+                    }
+                }
             }
         }
 
@@ -138,16 +162,7 @@ class CommunityFragment : Fragment() {
             override fun afterTextChanged(search: Editable?) {
                 search.let {
                     searchValue = search.toString()
-                    if (search.isNullOrEmpty()) {
-                        listCommunity?.let {
-                            adapter.submitData(it)
-                        }
-                    } else {
-                        listCommunity?.filter {
-                            it.title?.trim()?.contains(search.trim(), true) == true
-                        }
-                            ?.let { data -> adapter.submitData(data) }
-                    }
+                    listCommunity?.let { submitPosts(it) }
                 }
             }
 
@@ -172,6 +187,17 @@ class CommunityFragment : Fragment() {
         }
     }
 
+    private fun submitPosts(posts: List<PostsItem>) {
+        listCommunity = posts
+        val query = searchValue
+        val visible = if (query.isNullOrEmpty()) {
+            posts
+        } else {
+            posts.filter { it.title?.trim()?.contains(query.trim(), true) == true }
+        }
+        adapter.submitData(visible)
+    }
+
     private fun getALlPosts(token: String) {
         communityViewModel.getAllPosts(token)
     }
@@ -182,6 +208,14 @@ class CommunityFragment : Fragment() {
 
     private fun downVote(token: String, id: String) {
         communityViewModel.addDownVote(token, id)
+    }
+
+    private fun removeUpVote(token: String, id: String) {
+        communityViewModel.removeUpvote(token, id)
+    }
+
+    private fun removeDownVote(token: String, id: String) {
+        communityViewModel.removeDownVote(token, id)
     }
 
     override fun onDestroyView() {

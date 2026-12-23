@@ -13,6 +13,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import com.ifishy.R
 import com.ifishy.databinding.FragmentProfilePostBinding
 import com.ifishy.ui.adapter.community.post.CommunityPostsAdapter
+import com.ifishy.ui.adapter.community.post.VoteErrorCodes
 import com.ifishy.ui.viewmodel.community.CommunityViewModel
 import com.ifishy.data.preference.PreferenceViewModel
 import com.ifishy.ui.activity.detail_post.DetailPostActivity
@@ -75,6 +76,16 @@ class ProfilePost : Fragment() {
                 val postId = id ?: return
                 this@ProfilePost.token?.let { downVote(it, postId) }
             }
+
+            override fun removeUpVote(id: String?) {
+                val postId = id ?: return
+                this@ProfilePost.token?.let { removeUpVote(it, postId) }
+            }
+
+            override fun removeDownVote(id: String?) {
+                val postId = id ?: return
+                this@ProfilePost.token?.let { removeDownVote(it, postId) }
+            }
         })
 
         communityViewModel.posts.observe(viewLifecycleOwner) { response ->
@@ -107,15 +118,30 @@ class ProfilePost : Fragment() {
             }
         }
 
-        communityViewModel.addUpvote.observe(viewLifecycleOwner) { event ->
-            if (event.getContentIfNotHandled() is ResponseState.Success) {
-                token?.let { getPosts(it) }
-            }
-        }
-
-        communityViewModel.addDownVote.observe(viewLifecycleOwner) { event ->
-            if (event.getContentIfNotHandled() is ResponseState.Success) {
-                token?.let { getPosts(it) }
+        listOf(
+            communityViewModel.addUpvote,
+            communityViewModel.addDownVote,
+            communityViewModel.removeUpvote,
+            communityViewModel.removeDownVote
+        ).forEach { voteEvent ->
+            voteEvent.observe(viewLifecycleOwner) { event ->
+                event.getContentIfNotHandled()?.let { response ->
+                    when (response) {
+                        is ResponseState.Loading -> Unit
+                        is ResponseState.Success -> token?.let { getPosts(it) }
+                        is ResponseState.Error -> {
+                            token?.let { getPosts(it) }
+                            if (response.code !in VoteErrorCodes.DESYNC) {
+                                Toast.makeText(
+                                    requireContext(),
+                                    response.message,
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                            Unit
+                        }
+                    }
+                }
             }
         }
 
@@ -154,6 +180,14 @@ class ProfilePost : Fragment() {
 
     private fun downVote(token: String, id: String) {
         communityViewModel.addDownVote(token, id)
+    }
+
+    private fun removeUpVote(token: String, id: String) {
+        communityViewModel.removeUpvote(token, id)
+    }
+
+    private fun removeDownVote(token: String, id: String) {
+        communityViewModel.removeDownVote(token, id)
     }
 
     override fun onDestroyView() {

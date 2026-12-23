@@ -49,8 +49,7 @@ class CommunityPostsAdapter : RecyclerView.Adapter<CommunityPostsAdapter.ViewHol
             binding.commentsCount.text = (item.comments?.size ?: 0).toString()
             binding.title.text = item.title
             binding.shareCount.text = (item.shareCount ?: 0).toString()
-            val voteCount = item.voteCount ?: 0
-            binding.voteCount.text = voteCount.toString()
+            binding.voteCount.text = (item.voteCount ?: 0).toString()
             binding.upvote.setImageDrawable(
                 if (item.voteStatus == "upvote") ContextCompat.getDrawable(
                     context,
@@ -62,57 +61,20 @@ class CommunityPostsAdapter : RecyclerView.Adapter<CommunityPostsAdapter.ViewHol
                     context,
                     R.color.hint_edit_text
                 ) else ContextCompat.getColorStateList(context, R.color.secondary_light)
-            fun setUpvoteAction() {
-                binding.upvote.setImageDrawable(
-                    ContextCompat.getDrawable(
-                        context,
-                        R.drawable.vote_fill
-                    )
-                )
-                binding.downvote.imageTintList =
-                    ContextCompat.getColorStateList(context, R.color.secondary_light)
-                onItemClickListener.upVote(item.id)
-            }
-
-            fun setDownvoteAction() {
-                binding.upvote.setImageDrawable(
-                    ContextCompat.getDrawable(
-                        context,
-                        R.drawable.vote_false
-                    )
-                )
-                binding.downvote.imageTintList = ContextCompat.getColorStateList(context, R.color.hint_edit_text)
-                onItemClickListener.downVote(item.id)
-            }
-
-            when (item.voteStatus) {
-                "upvote" -> {
-                    binding.downvote.setOnClickListener { setDownvoteAction() }
-                    binding.upvote.setOnClickListener { setUpvoteAction() }
+            binding.upvote.setOnClickListener {
+                val postId = item.id ?: return@setOnClickListener
+                when (resolveVoteAction(item.voteStatus, true)) {
+                    VoteAction.UPVOTE -> onItemClickListener.upVote(postId)
+                    VoteAction.REMOVE_UPVOTE -> onItemClickListener.removeUpVote(postId)
+                    else -> Unit
                 }
-
-                "downvote" -> {
-                    binding.upvote.setOnClickListener { setUpvoteAction() }
-                    binding.downvote.setOnClickListener { setDownvoteAction() }
-                }
-
-                else -> {
-                    binding.upvote.setOnClickListener {
-                        if (binding.voteCount.text.toString().toIntOrNull() == voteCount + 1){
-                            setUpvoteAction()
-                        }else{
-                            binding.voteCount.text = (voteCount + 1).toString()
-                            setUpvoteAction()
-                        }
-                    }
-                    binding.downvote.setOnClickListener {
-                        if (binding.voteCount.text.toString().toIntOrNull() == voteCount + 1){
-                            setDownvoteAction()
-                        }else{
-                            binding.voteCount.text = (voteCount + 1).toString()
-                            setDownvoteAction()
-                        }
-                    }
+            }
+            binding.downvote.setOnClickListener {
+                val postId = item.id ?: return@setOnClickListener
+                when (resolveVoteAction(item.voteStatus, false)) {
+                    VoteAction.DOWNVOTE -> onItemClickListener.downVote(postId)
+                    VoteAction.REMOVE_DOWNVOTE -> onItemClickListener.removeDownVote(postId)
+                    else -> Unit
                 }
             }
             Glide.with(context)
@@ -140,6 +102,8 @@ class CommunityPostsAdapter : RecyclerView.Adapter<CommunityPostsAdapter.ViewHol
         fun getDetail(id: String?)
         fun upVote(id: String?)
         fun downVote(id: String?)
+        fun removeUpVote(id: String?)
+        fun removeDownVote(id: String?)
     }
 
 }

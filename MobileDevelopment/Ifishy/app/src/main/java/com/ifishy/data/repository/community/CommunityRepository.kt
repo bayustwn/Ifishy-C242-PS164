@@ -28,6 +28,9 @@ interface CommunityRepository {
     suspend fun addReply(token: String,id: String,content: String): SingleEvent<ResponseState<MessageResponse>>
     suspend fun addUpvote(token: String,id: String): SingleEvent<ResponseState<MessageResponse>>
     suspend fun addDownVote(token: String,id: String): SingleEvent<ResponseState<MessageResponse>>
+    suspend fun removeUpvote(token: String,id: String): SingleEvent<ResponseState<MessageResponse>>
+    suspend fun removeDownVote(token: String,id: String): SingleEvent<ResponseState<MessageResponse>>
+    suspend fun sharePost(token: String,id: String): SingleEvent<ResponseState<MessageResponse>>
     suspend fun likePost(token: String,id: String): SingleEvent<ResponseState<MessageResponse>>
     suspend fun unLikePost(token: String,id: String): SingleEvent<ResponseState<MessageResponse>>
     suspend fun uploadPost(token: String, title: String, content: String, image: File): SingleEvent<ResponseState<AddPostResponse>>
@@ -79,6 +82,24 @@ class CommunityRepositoryImpl @Inject constructor(
         id: String
     ): SingleEvent<ResponseState<MessageResponse>> =
         SingleEvent(ApiCall.apiCall(context) { apiService.addDownVote("Bearer $token",id) })
+
+    override suspend fun removeUpvote(
+        token: String,
+        id: String
+    ): SingleEvent<ResponseState<MessageResponse>> =
+        SingleEvent(ApiCall.apiCall(context) { apiService.removeUpvote("Bearer $token", id) })
+
+    override suspend fun removeDownVote(
+        token: String,
+        id: String
+    ): SingleEvent<ResponseState<MessageResponse>> =
+        SingleEvent(ApiCall.apiCall(context) { apiService.removeDownVote("Bearer $token", id) })
+
+    override suspend fun sharePost(
+        token: String,
+        id: String
+    ): SingleEvent<ResponseState<MessageResponse>> =
+        SingleEvent(ApiCall.apiCall(context) { apiService.sharePost("Bearer $token", id) })
 
     override suspend fun likePost(
         token: String,

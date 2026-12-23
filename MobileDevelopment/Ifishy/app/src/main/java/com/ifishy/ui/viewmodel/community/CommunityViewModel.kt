@@ -30,6 +30,9 @@ class CommunityViewModel @Inject constructor(@Named ("CommunityRepository") priv
     val addReply: MutableLiveData<SingleEvent<ResponseState<MessageResponse>>> = MutableLiveData()
     val addUpvote: MutableLiveData<SingleEvent<ResponseState<MessageResponse>>> = MutableLiveData()
     val addDownVote: MutableLiveData<SingleEvent<ResponseState<MessageResponse>>> = MutableLiveData()
+    val removeUpvote: MutableLiveData<SingleEvent<ResponseState<MessageResponse>>> = MutableLiveData()
+    val removeDownVote: MutableLiveData<SingleEvent<ResponseState<MessageResponse>>> = MutableLiveData()
+    val sharePost: MutableLiveData<SingleEvent<ResponseState<MessageResponse>>> = MutableLiveData()
     val likePost: MutableLiveData<SingleEvent<ResponseState<MessageResponse>>> = MutableLiveData()
     val unLikePost: MutableLiveData<SingleEvent<ResponseState<MessageResponse>>> = MutableLiveData()
     var imagePost: Uri?=null
@@ -105,6 +108,33 @@ class CommunityViewModel @Inject constructor(@Named ("CommunityRepository") priv
 
             val response = communityRepository.addDownVote(token,id)
             addDownVote.postValue(response)
+        }
+    }
+
+    fun removeUpvote(token: String,id: String){
+        viewModelScope.launch {
+            removeUpvote.value = SingleEvent(ResponseState.Loading)
+
+            val response = communityRepository.removeUpvote(token,id)
+            removeUpvote.postValue(response)
+        }
+    }
+
+    fun removeDownVote(token: String,id: String){
+        viewModelScope.launch {
+            removeDownVote.value = SingleEvent(ResponseState.Loading)
+
+            val response = communityRepository.removeDownVote(token,id)
+            removeDownVote.postValue(response)
+        }
+    }
+
+    fun sharePost(token: String,id: String){
+        viewModelScope.launch {
+            sharePost.value = SingleEvent(ResponseState.Loading)
+
+            val response = communityRepository.sharePost(token,id)
+            sharePost.postValue(response)
         }
     }
 

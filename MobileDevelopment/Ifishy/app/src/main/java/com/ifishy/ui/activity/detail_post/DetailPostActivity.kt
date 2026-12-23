@@ -31,6 +31,7 @@ class DetailPostActivity : AppCompatActivity(), View.OnClickListener {
     private val bookmarkViewModel: BookmarkViewModel by viewModels()
     private var id:String?=null
     private var token: String? = null
+    private var postTitle: String? = null
     private var bookmarkCallback: ((Boolean) -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -41,6 +42,12 @@ class DetailPostActivity : AppCompatActivity(), View.OnClickListener {
 
         binding.back.setOnClickListener(this)
         binding.comments.setOnClickListener(this)
+        binding.shareButton.setOnClickListener {
+            val currentToken = token ?: return@setOnClickListener
+            val currentId = id ?: return@setOnClickListener
+            if (postTitle == null) return@setOnClickListener
+            communityViewModel.sharePost(currentToken, currentId)
+        }
 
         id = intent.getStringExtra(POST_ID)
 
@@ -51,18 +58,7 @@ class DetailPostActivity : AppCompatActivity(), View.OnClickListener {
                 }
                 is ResponseState.Success -> {
                     binding.error.visibility = View.GONE
-                    binding.shareButton.setOnClickListener {
-                        val intent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(
-                                Intent.EXTRA_TEXT, """
-                                    ${response.data.post.title}
-
-                                    Baca Selengkapnya di : Ifishy
-                                """.trimIndent())
-                        }
-                        startActivity(Intent.createChooser(intent, "Bagikan menggunakan"))
-                    }
+                    postTitle = response.data.post.title
                     isLoading(false)
                     binding.apply {
                         this.title.text = response.data.post.title
@@ -164,6 +160,31 @@ class DetailPostActivity : AppCompatActivity(), View.OnClickListener {
             isBookmarked(currentToken)
         }
 
+        communityViewModel.sharePost.observe(this@DetailPostActivity) { event ->
+            event.getContentIfNotHandled()?.let { response ->
+                when (response) {
+                    is ResponseState.Loading -> {
+                        binding.shareButton.isEnabled = false
+                    }
+                    is ResponseState.Success -> {
+                        binding.shareButton.isEnabled = true
+                        openShareChooser()
+                    }
+                    is ResponseState.Error -> {
+                        binding.shareButton.isEnabled = true
+                        if (response.code != "ALREADY_SHARED") {
+                            Toast.makeText(
+                                this@DetailPostActivity,
+                                response.message,
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                        openShareChooser()
+                    }
+                }
+            }
+        }
+
         preferencesViewModel.token.observe(this@DetailPostActivity) { token ->
             this.token = token
             id?.let { id ->
@@ -172,6 +193,20 @@ class DetailPostActivity : AppCompatActivity(), View.OnClickListener {
             }
         }
 
+    }
+
+    private fun openShareChooser() {
+        val title = postTitle ?: return
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(
+                Intent.EXTRA_TEXT, """
+                    $title
+
+                    Baca Selengkapnya di : Ifishy
+                """.trimIndent())
+        }
+        startActivity(Intent.createChooser(intent, "Bagikan menggunakan"))
     }
 
     private fun isBookmarked(token: String) {

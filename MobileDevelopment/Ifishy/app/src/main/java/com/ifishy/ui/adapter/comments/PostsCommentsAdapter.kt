@@ -42,34 +42,21 @@ class PostsCommentsAdapter :
         RecyclerView.ViewHolder(binding.root) {
         fun bind(item: CommentsItem, context: Context) {
 
-            var liked: Boolean = item.userLiked
-
             binding.content.text = item.content
             binding.username.text = item.username
             binding.date.text = item.createdAt?.let { Date.format(it) } ?: ""
             binding.reply.text = context.getString(R.string.reply, item.replies?.size ?: 0)
             binding.likeCount.text = (item.likeCount ?: 0).toString()
 
-            fun updateLikeIcon(isLiked: Boolean) {
-                val icon = if (isLiked) R.drawable.like_fill else R.drawable.like_false
-                binding.likeIcon.setImageDrawable(ContextCompat.getDrawable(context, icon))
-            }
-
-            updateLikeIcon(liked)
+            val icon = if (item.userLiked) R.drawable.like_fill else R.drawable.like_false
+            binding.likeIcon.setImageDrawable(ContextCompat.getDrawable(context, icon))
 
             binding.likeIcon.setOnClickListener {
                 val id = item.id ?: return@setOnClickListener
-                val currentCount = binding.likeCount.text.toString().toIntOrNull() ?: 0
-                if (liked) {
-                    updateLikeIcon(false)
+                if (item.userLiked) {
                     onItemClick.unLike(id)
-                    binding.likeCount.text = (currentCount - 1).toString()
-                    liked = false
                 } else {
-                    updateLikeIcon(true)
                     onItemClick.like(id)
-                    binding.likeCount.text = (currentCount + 1).toString()
-                    liked = true
                 }
             }
 

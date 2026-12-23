@@ -20,6 +20,21 @@ class ApiContractAnnotationsTest {
         assertEndpoint("deleteAccount", "DELETE", "delete")
     }
 
+    @Test
+    fun sharePost_matchesPostShareContract() {
+        assertEndpoint("sharePost", "POST", "community/posts/{id}/share")
+    }
+
+    @Test
+    fun removeUpvote_matchesDeleteUpvoteContract() {
+        assertEndpoint("removeUpvote", "DELETE", "community/posts/{id}/upvote")
+    }
+
+    @Test
+    fun removeDownVote_matchesDeleteDownvoteContract() {
+        assertEndpoint("removeDownVote", "DELETE", "community/posts/{id}/downvote")
+    }
+
     private fun assertEndpoint(methodName: String, httpMethod: String, path: String) {
         val method = endpointMethod(methodName)
         when (httpMethod) {

@@ -127,6 +127,24 @@ interface ApiService {
         @Path("id") postId: String
     ): MessageResponse
 
+    @POST("community/posts/{id}/share")
+    suspend fun sharePost(
+        @Header("Authorization") token: String,
+        @Path("id") postId: String
+    ): MessageResponse
+
+    @DELETE("community/posts/{id}/upvote")
+    suspend fun removeUpvote(
+        @Header("Authorization") token: String,
+        @Path("id") postId: String
+    ): MessageResponse
+
+    @DELETE("community/posts/{id}/downvote")
+    suspend fun removeDownVote(
+        @Header("Authorization") token: String,
+        @Path("id") postId: String
+    ): MessageResponse
+
     @POST("comments/{id}/like")
     suspend fun likePost(
         @Header("Authorization") token: String,
