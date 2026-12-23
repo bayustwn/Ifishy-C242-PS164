@@ -18,24 +18,16 @@ import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.lifecycleScope
 import com.ifishy.R
 import com.ifishy.databinding.ActivityScanGuestBinding
 import com.ifishy.ui.activity.result.ResultActivity
 import com.ifishy.ui.dialog.ScanResultDialog
 import com.ifishy.ui.viewmodel.scan.ScanViewModel
 import com.ifishy.utils.Dialog
-import com.ifishy.utils.ImageProcessing
 import com.ifishy.utils.ResponseState
 import com.ifishy.utils.ScanConfidence
 import com.yalantis.ucrop.UCrop
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import okhttp3.MediaType.Companion.toMediaTypeOrNull
-import okhttp3.MultipartBody
-import okhttp3.RequestBody.Companion.asRequestBody
 import java.io.File
 
 @AndroidEntryPoint
@@ -53,8 +45,7 @@ class ScanGuestActivity : AppCompatActivity() {
         if (result.resultCode == Activity.RESULT_OK) {
             val resultUri = result.data?.let { UCrop.getOutput(it) }
             if (resultUri != null) {
-                scanViewModel.imageScan = resultUri
-                predict(resultUri)
+                startPrediction(resultUri)
             } else {
                 resetControls()
             }
@@ -145,33 +136,12 @@ class ScanGuestActivity : AppCompatActivity() {
         }
     }
 
-    private fun predict(uri: Uri) {
+    private fun startPrediction(uri: Uri) {
         if (isProcessing) return
         isProcessing = true
+        scanViewModel.imageScan = uri
         setControlsEnabled(false)
-
-        lifecycleScope.launch {
-            val file = withContext(Dispatchers.IO) {
-                ImageProcessing.prepareImage(
-                    applicationContext,
-                    uri,
-                    File(cacheDir, "scan_predict.jpg"),
-                    targetWidth = 224,
-                    targetHeight = 224,
-                    quality = 90
-                )
-            }
-            if (file == null) {
-                showScanFailure(getString(R.string.ikan_tidak_terdeteksi))
-                return@launch
-            }
-            val image = MultipartBody.Part.createFormData(
-                "file",
-                file.name,
-                file.asRequestBody("image/jpeg".toMediaTypeOrNull())
-            )
-            scanViewModel.predict(image)
-        }
+        scanViewModel.predict(uri)
     }
 
     private fun showScanFailure(message: String) {

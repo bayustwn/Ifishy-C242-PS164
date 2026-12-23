@@ -138,6 +138,7 @@
     <string name="password_kurang_dari_6_karakter">Password kurang dari 6 karakter</string>
     <string name="password_kurang_dari_8_karakter">Password minimal 8 karakter</string>
     <string name="scanning_error">Scanning Error</string>
+    <string name="gagal_memindai">Gagal memindai gambar</string>
     <string name="ulangi">Ulangi</string>
     <string name="ikan_tidak_terdeteksi">Ikan tidak terdeteksi</string>
     <string name="gagal_simpan">Gagal menyimpan ke riwayat</string>

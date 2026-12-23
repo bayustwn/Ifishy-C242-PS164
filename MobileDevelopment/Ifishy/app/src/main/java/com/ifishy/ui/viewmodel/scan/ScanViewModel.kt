@@ -10,17 +10,18 @@ import com.ifishy.utils.ResponseState
 import com.ifishy.utils.SingleEvent
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
-import okhttp3.MultipartBody
 import javax.inject.Inject
 import javax.inject.Named
 
 @HiltViewModel
-class ScanViewModel @Inject constructor(@Named("ScanRepository") private val scanRepository: ScanRepository): ViewModel() {
+class ScanViewModel @Inject constructor(
+    @Named("ScanRepository") private val scanRepository: ScanRepository
+) : ViewModel() {
 
-    var imageScan: Uri?=null
+    var imageScan: Uri? = null
     val predictResult: MutableLiveData<SingleEvent<ResponseState<ClassificationResponse>>> = MutableLiveData()
 
-    fun predict(image: MultipartBody.Part){
+    fun predict(image: Uri) {
         viewModelScope.launch {
             predictResult.value = SingleEvent(ResponseState.Loading)
 
@@ -28,6 +29,4 @@ class ScanViewModel @Inject constructor(@Named("ScanRepository") private val sca
             predictResult.postValue(response)
         }
     }
-
-
 }

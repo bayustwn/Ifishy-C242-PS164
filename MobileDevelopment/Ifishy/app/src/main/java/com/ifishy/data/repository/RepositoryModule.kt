@@ -16,7 +16,7 @@ import com.ifishy.data.repository.profile.ProfileRepository
 import com.ifishy.data.repository.profile.ProfileRepositoryImpl
 import com.ifishy.data.repository.scan.ScanRepository
 import com.ifishy.data.repository.scan.ScanRepositoryImpl
-import com.ifishy.ml.MlService
+import com.ifishy.ml.OfflineDiseaseClassifier
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -59,8 +59,11 @@ object RepositoryModule {
 
     @Provides
     @Named("ScanRepository")
-    fun provideScanRepo(mlService: MlService, context: Application): ScanRepository{
-        return ScanRepositoryImpl(mlService,context)
+    fun provideScanRepo(
+        classifier: OfflineDiseaseClassifier,
+        context: Application
+    ): ScanRepository {
+        return ScanRepositoryImpl(classifier, context)
     }
 
     @Provides

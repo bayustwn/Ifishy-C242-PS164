@@ -11,14 +11,12 @@ import java.io.FileOutputStream
 
 object ImageProcessing {
 
-    fun prepareImage(
+    fun decodeBitmap(
         context: Context,
         imageUri: Uri,
-        destination: File,
         targetWidth: Int? = null,
-        targetHeight: Int? = null,
-        quality: Int = 90
-    ): File? {
+        targetHeight: Int? = null
+    ): Bitmap? {
         return try {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             context.contentResolver.openInputStream(imageUri)?.use { stream ->
@@ -33,17 +31,45 @@ object ImageProcessing {
                     targetWidth,
                     targetHeight
                 )
+                inPreferredConfig = Bitmap.Config.ARGB_8888
             }
             val decoded = context.contentResolver.openInputStream(imageUri)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, decodeOptions)
             } ?: return null
 
             val oriented = applyExifOrientation(context, imageUri, decoded)
-            val outputBitmap = if (targetWidth != null && targetHeight != null) {
-                Bitmap.createScaledBitmap(oriented, targetWidth, targetHeight, true)
+            if (oriented !== decoded) {
+                decoded.recycle()
+            }
+            if (targetWidth != null && targetHeight != null) {
+                val scaled = Bitmap.createScaledBitmap(oriented, targetWidth, targetHeight, true)
+                if (scaled !== oriented) {
+                    oriented.recycle()
+                }
+                scaled
             } else {
                 oriented
             }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    fun prepareImage(
+        context: Context,
+        imageUri: Uri,
+        destination: File,
+        targetWidth: Int? = null,
+        targetHeight: Int? = null,
+        quality: Int = 90
+    ): File? {
+        val outputBitmap = decodeBitmap(
+            context,
+            imageUri,
+            targetWidth,
+            targetHeight
+        ) ?: return null
+        return try {
             destination.parentFile?.mkdirs()
             FileOutputStream(destination).use { output ->
                 if (!outputBitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)) {
@@ -53,6 +79,8 @@ object ImageProcessing {
             destination
         } catch (e: Exception) {
             null
+        } finally {
+            outputBitmap.recycle()
         }
     }
 

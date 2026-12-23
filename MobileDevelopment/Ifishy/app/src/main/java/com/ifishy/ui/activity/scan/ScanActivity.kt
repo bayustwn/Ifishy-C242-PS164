@@ -59,13 +59,11 @@ class ScanActivity : AppCompatActivity() {
     private var currentEmail = ""
     private var tokenLoaded = false
     private var emailLoaded = false
-    private var waitingForProfile = false
-    private var profileRequested = false
-    private var activeUserId: Int? = null
-    private var pendingResult: ScanResultPayload? = null
+    private var pendingSync: HistorySyncPayload? = null
+    private var activeSyncPayload: HistorySyncPayload? = null
+    private var syncInProgress = false
 
-    private data class ScanResultPayload(
-        val userId: Int,
+    private data class HistorySyncPayload(
         val disease: String,
         val confidence: String,
         val description: String,
@@ -80,9 +78,7 @@ class ScanActivity : AppCompatActivity() {
         if (result.resultCode == Activity.RESULT_OK) {
             val resultUri = result.data?.let { UCrop.getOutput(it) }
             if (resultUri != null) {
-                scanViewModel.imageScan = resultUri
-                waitingForProfile = true
-                fetchProfileIfReady()
+                startPrediction(resultUri)
             } else {
                 resetControls()
             }
@@ -145,33 +141,29 @@ class ScanActivity : AppCompatActivity() {
         preferenceViewModel.token.observe(this) { token ->
             currentToken = token
             tokenLoaded = true
-            fetchProfileIfReady()
+            syncHistoryIfReady()
         }
 
         preferenceViewModel.email.observe(this) { email ->
             currentEmail = email
             emailLoaded = true
-            fetchProfileIfReady()
+            syncHistoryIfReady()
         }
 
         profileViewModel.profile.observe(this) { response ->
-            if (!profileRequested) return@observe
+            if (!syncInProgress) return@observe
             when (response) {
                 is ResponseState.Loading -> {}
                 is ResponseState.Success -> {
-                    profileRequested = false
+                    val payload = activeSyncPayload
                     val userId = response.data.profile?.id
-                    val image = scanViewModel.imageScan
-                    if (userId == null || image == null) {
-                        showScanFailure(getString(R.string.ikan_tidak_terdeteksi))
+                    if (payload == null || userId == null) {
+                        finishSync()
                     } else {
-                        predict(userId, image)
+                        persistAndSyncHistory(payload, userId)
                     }
                 }
-                is ResponseState.Error -> {
-                    profileRequested = false
-                    showScanFailure(response.message)
-                }
+                is ResponseState.Error -> finishSync()
             }
         }
 
@@ -199,60 +191,71 @@ class ScanActivity : AppCompatActivity() {
                         getString(R.string.disimpan_di_riwayat),
                         Toast.LENGTH_SHORT
                     ).show()
-                    resultDialog?.dismiss()
-                    val payload = pendingResult
-                    pendingResult = null
-                    resetControls()
-                    if (payload != null) {
-                        startActivity(
-                            Intent(this, ResultActivity::class.java).apply {
-                                putExtra(ResultActivity.ID, payload.userId)
-                                putExtra(ResultActivity.DISEASE_IMAGE, payload.image.toString())
-                                putExtra(ResultActivity.DISEASE_NAME, payload.disease)
-                                putExtra(ResultActivity.DISEASE_CAUSE, payload.description)
-                                putExtra(ResultActivity.DISEASE_TREATMENT, payload.treatment)
-                                putExtra(ResultActivity.VALIDATION, payload.validation)
-                                putExtra(ResultActivity.PERCENTAGE, payload.confidence)
-                            }
-                        )
-                    }
+                    finishSync()
                 }
-                is ResponseState.Error -> {
-                    pendingResult = null
-                    resultDialog?.dismiss()
-                    resetControls()
-                    Dialog.messageDialog(
-                        supportFragmentManager,
-                        getString(R.string.gagal_simpan),
-                        response.message
-                    )
-                }
+                is ResponseState.Error -> finishSync()
             }
         }
     }
 
     private fun handlePredictionSuccess(data: ClassificationResponse) {
         val image = scanViewModel.imageScan
-        val userId = activeUserId
-        if (!ScanConfidence.isConfident(data.confidence) || image == null || userId == null) {
+        if (!ScanConfidence.isConfident(data.confidence) || image == null) {
             showScanFailure(getString(R.string.ikan_tidak_terdeteksi))
             return
         }
         resultDialog?.dismiss()
-        val payload = ScanResultPayload(
-            userId = userId,
-            disease = data.disease,
-            confidence = data.confidence,
-            description = data.details.penyebab,
-            treatment = data.details.rekomendasiPengobatan,
-            validation = data.details.validasi,
-            image = image
+        queueHistorySync(
+            HistorySyncPayload(
+                disease = data.disease,
+                confidence = data.confidence,
+                description = data.details.penyebab,
+                treatment = data.details.rekomendasiPengobatan,
+                validation = data.details.validasi,
+                image = image
+            )
         )
-        pendingResult = payload
-        save(payload)
+        val intent = Intent(this, ResultActivity::class.java).apply {
+            putExtra(ResultActivity.DISEASE_IMAGE, image.toString())
+            putExtra(ResultActivity.DISEASE_NAME, data.disease)
+            putExtra(ResultActivity.DISEASE_CAUSE, data.details.penyebab)
+            putExtra(ResultActivity.DISEASE_TREATMENT, data.details.rekomendasiPengobatan)
+            putExtra(ResultActivity.VALIDATION, data.details.validasi)
+            putExtra(ResultActivity.PERCENTAGE, data.confidence)
+        }
+        resetControls()
+        startActivity(intent)
     }
 
-    private fun save(payload: ScanResultPayload) {
+    private fun queueHistorySync(payload: HistorySyncPayload) {
+        if (tokenLoaded && emailLoaded && (currentToken.isBlank() || currentEmail.isBlank())) {
+            return
+        }
+        pendingSync = payload
+        syncHistoryIfReady()
+    }
+
+    private fun syncHistoryIfReady() {
+        if (syncInProgress) return
+        val payload = pendingSync ?: return
+        if (!tokenLoaded || !emailLoaded) return
+        if (currentToken.isBlank() || currentEmail.isBlank()) {
+            pendingSync = null
+            return
+        }
+        pendingSync = null
+        syncInProgress = true
+        activeSyncPayload = payload
+        profileViewModel.getProfile(currentToken, currentEmail)
+    }
+
+    private fun finishSync() {
+        syncInProgress = false
+        activeSyncPayload = null
+        syncHistoryIfReady()
+    }
+
+    private fun persistAndSyncHistory(payload: HistorySyncPayload, userId: Int) {
         lifecycleScope.launch {
             val file = withContext(Dispatchers.IO) {
                 ImageProcessing.prepareImage(
@@ -263,14 +266,7 @@ class ScanActivity : AppCompatActivity() {
                 )
             }
             if (file == null) {
-                pendingResult = null
-                resultDialog?.dismiss()
-                resetControls()
-                Dialog.messageDialog(
-                    supportFragmentManager,
-                    getString(R.string.gagal_simpan),
-                    getString(R.string.ikan_tidak_terdeteksi)
-                )
+                finishSync()
                 return@launch
             }
 
@@ -282,7 +278,7 @@ class ScanActivity : AppCompatActivity() {
             val diseaseRequest = payload.disease.toRequestBody("text/plain".toMediaTypeOrNull())
             val confidence = ScanConfidence.parse(payload.confidence) ?: 0f
             val confidenceRequest = confidence.toString().toRequestBody("text/plain".toMediaTypeOrNull())
-            val userIdRequest = payload.userId.toString().toRequestBody("text/plain".toMediaTypeOrNull())
+            val userIdRequest = userId.toString().toRequestBody("text/plain".toMediaTypeOrNull())
             val descriptionRequest = payload.description.toRequestBody("text/plain".toMediaTypeOrNull())
             val treatmentRequest = payload.treatment.toRequestBody("text/plain".toMediaTypeOrNull())
             val validationRequest = payload.validation.toRequestBody("text/plain".toMediaTypeOrNull())
@@ -299,52 +295,16 @@ class ScanActivity : AppCompatActivity() {
         }
     }
 
-    private fun predict(userId: Int, image: Uri) {
+    private fun startPrediction(uri: Uri) {
         if (isProcessing) return
         isProcessing = true
-        activeUserId = userId
+        scanViewModel.imageScan = uri
         setControlsEnabled(false)
-
-        lifecycleScope.launch {
-            val file = withContext(Dispatchers.IO) {
-                ImageProcessing.prepareImage(
-                    applicationContext,
-                    image,
-                    File(cacheDir, "scan_predict.jpg"),
-                    targetWidth = 224,
-                    targetHeight = 224,
-                    quality = 90
-                )
-            }
-            if (file == null) {
-                showScanFailure(getString(R.string.ikan_tidak_terdeteksi))
-                return@launch
-            }
-            val part = MultipartBody.Part.createFormData(
-                "file",
-                file.name,
-                file.asRequestBody("image/jpeg".toMediaTypeOrNull())
-            )
-            scanViewModel.predict(part)
-        }
-    }
-
-    private fun fetchProfileIfReady() {
-        if (!waitingForProfile) return
-        if (!tokenLoaded || !emailLoaded) return
-        if (currentToken.isBlank() || currentEmail.isBlank()) {
-            waitingForProfile = false
-            showScanFailure(getString(R.string.ikan_tidak_terdeteksi))
-            return
-        }
-        waitingForProfile = false
-        profileRequested = true
-        profileViewModel.getProfile(currentToken, currentEmail)
+        scanViewModel.predict(uri)
     }
 
     private fun showScanFailure(message: String) {
         resultDialog?.dismiss()
-        pendingResult = null
         resetControls()
         Dialog.messageDialog(
             supportFragmentManager,
@@ -355,7 +315,6 @@ class ScanActivity : AppCompatActivity() {
 
     private fun resetControls() {
         isProcessing = false
-        activeUserId = null
         setControlsEnabled(true)
     }
 

@@ -22,16 +22,17 @@ android {
         viewBinding = true
         buildConfig = true
     }
+    androidResources {
+        noCompress += "tflite"
+    }
     buildTypes {
         debug{
             buildConfigField("String","USER_PREFERENCE","\"user_preferences\"")
             buildConfigField("String","BASE_URL","\"https://api-ifishy.bayusetiawan.web.id/api/auth/\"")
-            buildConfigField("String","BASE_URL_ML","\"http://10.0.2.2:9080/\"")
         }
         release {
             buildConfigField("String","USER_PREFERENCE","\"user_preferences\"")
             buildConfigField("String","BASE_URL","\"https://api-ifishy.bayusetiawan.web.id/api/auth/\"")
-            buildConfigField("String","BASE_URL_ML","\"https://ifishy-api-441158734882.asia-southeast2.run.app/\"")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -100,5 +101,6 @@ dependencies {
     //UCrop
     implementation(libs.ucrop)
 
-
+    //TensorFlow Lite
+    implementation(libs.tensorflowLite)
 }
