@@ -46,9 +46,9 @@ class PostsCommentsAdapter :
 
             binding.content.text = item.content
             binding.username.text = item.username
-            binding.date.text = Date.format(item.createdAt!!)
+            binding.date.text = item.createdAt?.let { Date.format(it) } ?: ""
             binding.reply.text = context.getString(R.string.reply, item.replies?.size ?: 0)
-            binding.likeCount.text = item.likeCount.toString()
+            binding.likeCount.text = (item.likeCount ?: 0).toString()
 
             fun updateLikeIcon(isLiked: Boolean) {
                 val icon = if (isLiked) R.drawable.like_fill else R.drawable.like_false
@@ -58,18 +58,18 @@ class PostsCommentsAdapter :
             updateLikeIcon(liked)
 
             binding.likeIcon.setOnClickListener {
+                val id = item.id ?: return@setOnClickListener
+                val currentCount = binding.likeCount.text.toString().toIntOrNull() ?: 0
                 if (liked) {
-                    updateLikeIcon(false).apply {
-                        onItemClick.unLike(item.id!!)
-                        binding.likeCount.text = String.format((binding.likeCount.text.toString().toInt().minus(1)).toString())
-                        liked = false
-                    }
+                    updateLikeIcon(false)
+                    onItemClick.unLike(id)
+                    binding.likeCount.text = (currentCount - 1).toString()
+                    liked = false
                 } else {
-                    updateLikeIcon(true).apply {
-                        onItemClick.like(item.id!!)
-                        binding.likeCount.text = String.format((binding.likeCount.text.toString().toInt().plus(1)).toString())
-                        liked = true
-                    }
+                    updateLikeIcon(true)
+                    onItemClick.like(id)
+                    binding.likeCount.text = (currentCount + 1).toString()
+                    liked = true
                 }
             }
 
@@ -93,7 +93,7 @@ class PostsCommentsAdapter :
         val comment = asyncListDiffer.currentList[position]
         holder.bind(comment, holder.itemView.context)
         holder.itemView.setOnClickListener {
-            onItemClick.onClickedItem(comment.id!!)
+            comment.id?.let { onItemClick.onClickedItem(it) }
         }
 
     }

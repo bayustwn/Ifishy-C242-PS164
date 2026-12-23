@@ -134,6 +134,7 @@ class ListArticleActivity : AppCompatActivity() {
                     }
                     is ResponseState.Error -> {
                         isLoading(false)
+                        binding.allArticles.visibility = View.GONE
                         binding.error.visibility = View.VISIBLE
                         binding.error.text = response.message
                     }

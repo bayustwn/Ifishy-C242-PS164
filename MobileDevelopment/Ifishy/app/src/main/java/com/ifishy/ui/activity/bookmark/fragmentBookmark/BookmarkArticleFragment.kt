@@ -31,6 +31,8 @@ class BookmarkArticleFragment : Fragment() {
     private val bookmarkViewModel: BookmarkViewModel by viewModels()
     private val articleViewModel: ArticleViewModel by viewModels()
     private val preferenceViewModel: PreferenceViewModel by viewModels()
+    private var bookmarkArticleIds: List<Int> = emptyList()
+    private var activeToken: String? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -44,7 +46,77 @@ class BookmarkArticleFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
+        bookmarkArticleIds = emptyList()
+        activeToken = null
+
+        bookmarkViewModel.allBookmark.observe(viewLifecycleOwner){response->
+            if (activeToken == null) return@observe
+            when(response){
+                is ResponseState.Loading -> {
+                    isLoading(true)
+                }
+                is ResponseState.Success -> {
+                    bookmarkArticleIds = response.data.bookmarks.orEmpty()
+                        .filter { it.type == "article" }
+                        .mapNotNull { it.itemId }
+                    getAllArticle()
+                }
+                is ResponseState.Error -> {
+                    isLoading(false)
+                    binding.rvArticle.visibility = View.GONE
+                    binding.error.apply {
+                        this.text = response.message
+                        this.visibility = View.VISIBLE
+                    }
+                }
+            }
+        }
+
+        articleViewModel.article.observe(viewLifecycleOwner){response->
+            if (activeToken == null) return@observe
+            when(response){
+                is ResponseState.Loading -> {}
+                is ResponseState.Success -> {
+                    val filtered = response.data.data.orEmpty()
+                        .filter { it.id in bookmarkArticleIds }
+                    bookmarkViewModel.listArticle.clear()
+                    if (filtered.isEmpty()){
+                        isLoading(false)
+                        binding.rvArticle.visibility = View.GONE
+                        binding.error.apply {
+                            this.text = ContextCompat.getString(requireContext(),R.string.no_bookmark_yet)
+                            this.visibility = View.VISIBLE
+                        }
+                    }else{
+                        bookmarkViewModel.listArticle.addAll(filtered)
+                        isLoading(false)
+                        val adapter = ArticleVerticalAdapter(bookmarkViewModel.listArticle.toList())
+                        binding.rvArticle.adapter = adapter
+                        binding.rvArticle.layoutManager = LinearLayoutManager(requireActivity())
+                        adapter.onItemClicked(object : ArticleVerticalAdapter.OnClickArticlesVertical{
+                            override fun toDetail(id: Int) {
+                                startActivity(Intent(requireContext(),DetailArticleActivity::class.java)
+                                    .putExtra(DetailArticleActivity.ID,id)
+                                )
+                            }
+
+                        })
+                    }
+                }
+                is ResponseState.Error -> {
+                    isLoading(false)
+                    binding.rvArticle.visibility = View.GONE
+                    binding.error.apply {
+                        this.text = response.message
+                        this.visibility = View.VISIBLE
+                    }
+                }
+            }
+        }
+
         preferenceViewModel.token.observe(viewLifecycleOwner){token->
+            activeToken = token
+            bookmarkViewModel.listArticle.clear()
             getAllArticleBookmark(token)
         }
 
@@ -69,76 +141,15 @@ class BookmarkArticleFragment : Fragment() {
     }
 
     private fun getAllArticleBookmark(token:String){
-        bookmarkViewModel.listArticle.clear()
-        bookmarkViewModel.getAllBookmark(token).apply {
-            bookmarkViewModel.allBookmark.observe(viewLifecycleOwner){response->
-                when(response){
-                    is ResponseState.Loading -> {
-                        isLoading(true)
-                    }
-                    is ResponseState.Success -> {
-                            response.data.bookmarks?.filter { it.type == "article" }.let { article ->
-                                val listId: MutableList<Int> = mutableListOf()
-                                article?.forEach { item->
-                                    item.itemId?.let { listId.add(it) }
-                                }
-
-                                articleViewModel.getArticle().apply {
-                                    articleViewModel.article.observe(viewLifecycleOwner){ article->
-                                        when(article){
-                                            is ResponseState.Loading -> {}
-                                            is ResponseState.Success -> {
-                                                val filtered = article.data.data?.filter { it.id in listId }
-                                                if (filtered?.isEmpty() == true){
-                                                    isLoading(false)
-                                                    binding.error.apply {
-                                                        this.text = ContextCompat.getString(requireContext(),R.string.no_bookmark_yet)
-                                                        this.visibility = View.VISIBLE
-                                                    }
-                                                }else{
-                                                    filtered?.forEach { item->
-                                                        bookmarkViewModel.listArticle.add(item)
-                                                    }
-                                                    isLoading(false)
-                                                    val adapter = ArticleVerticalAdapter(bookmarkViewModel.listArticle)
-                                                    binding.rvArticle.adapter = adapter
-                                                    binding.rvArticle.layoutManager = LinearLayoutManager(requireActivity())
-                                                    adapter.onItemClicked(object : ArticleVerticalAdapter.OnClickArticlesVertical{
-                                                        override fun toDetail(id: Int) {
-                                                            startActivity(Intent(requireContext(),DetailArticleActivity::class.java)
-                                                                .putExtra(DetailArticleActivity.ID,id)
-                                                            )
-                                                        }
-
-                                                    })
-                                                }
-                                            }
-                                            is ResponseState.Error -> {
-                                                isLoading(false)
-                                                binding.error.apply {
-                                                    this.text = ContextCompat.getString(requireContext(),R.string.no_bookmark_yet)
-                                                    this.visibility = View.VISIBLE
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                    }
-                    is ResponseState.Error -> {
-                        isLoading(false)
-                        binding.error.apply {
-                            this.text = response.message
-                            this.visibility = View.VISIBLE
-                        }
-                    }
-                }
-            }
-        }
+        bookmarkViewModel.getAllBookmark(token)
     }
 
-    override fun onDestroy() {
-        super.onDestroy()
+    private fun getAllArticle(){
+        articleViewModel.getArticle()
+    }
+
+    override fun onDestroyView() {
+        super.onDestroyView()
         _binding = null
     }
 

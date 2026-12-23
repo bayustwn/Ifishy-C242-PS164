@@ -49,7 +49,9 @@ class ResultActivity : AppCompatActivity() {
         val validation = intent.getStringExtra(VALIDATION)
         val percentage = intent.getStringExtra(PERCENTAGE)
 
-        binding.picTaken.setImageURI(Uri.parse(image))
+        if (!image.isNullOrBlank()) {
+            binding.picTaken.setImageURI(Uri.parse(image))
+        }
 
         binding.percentage.text = percentage
         binding.validationContent.text = validation

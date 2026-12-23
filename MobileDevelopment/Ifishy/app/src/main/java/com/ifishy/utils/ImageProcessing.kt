@@ -3,79 +3,107 @@ package com.ifishy.utils
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import androidx. exifinterface. media. ExifInterface
+import android.graphics.Matrix
 import android.net.Uri
+import androidx.exifinterface.media.ExifInterface
 import java.io.File
 import java.io.FileOutputStream
 
 object ImageProcessing {
 
-    private fun rotateBitmap(bitmap: Bitmap, degrees: Float): Bitmap {
-        val matrix = android.graphics.Matrix()
-        matrix.postRotate(degrees)
-        return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
-    }
-
-    fun compressImageFromUri(
+    fun prepareImage(
         context: Context,
         imageUri: Uri,
-        quality: Int = 80
+        destination: File,
+        targetWidth: Int? = null,
+        targetHeight: Int? = null,
+        quality: Int = 90
     ): File? {
-        try {
-            val inputStream = context.contentResolver.openInputStream(imageUri)
-            val originalBitmap = BitmapFactory.decodeStream(inputStream)
-            inputStream?.close()
-
-            val exifInterface = ExifInterface(context.contentResolver.openInputStream(imageUri)!!)
-            val rotation = exifInterface.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_UNDEFINED)
-
-            val rotatedBitmap = when (rotation) {
-                ExifInterface.ORIENTATION_ROTATE_90 -> rotateBitmap(originalBitmap, 90f)
-                ExifInterface.ORIENTATION_ROTATE_180 -> rotateBitmap(originalBitmap, 180f)
-                ExifInterface.ORIENTATION_ROTATE_270 -> rotateBitmap(originalBitmap, 270f)
-                else -> originalBitmap
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(imageUri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, bounds)
             }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
 
-            val file = File(context.cacheDir, "compressed_image_${System.currentTimeMillis()}.jpg")
-            val outputStream = FileOutputStream(file)
+            val decodeOptions = BitmapFactory.Options().apply {
+                inSampleSize = calculateSampleSize(
+                    bounds.outWidth,
+                    bounds.outHeight,
+                    targetWidth,
+                    targetHeight
+                )
+            }
+            val decoded = context.contentResolver.openInputStream(imageUri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, decodeOptions)
+            } ?: return null
 
-            rotatedBitmap.compress(Bitmap.CompressFormat.JPEG, quality, outputStream)
-            outputStream.flush()
-            outputStream.close()
-
-            return file
+            val oriented = applyExifOrientation(context, imageUri, decoded)
+            val outputBitmap = if (targetWidth != null && targetHeight != null) {
+                Bitmap.createScaledBitmap(oriented, targetWidth, targetHeight, true)
+            } else {
+                oriented
+            }
+            destination.parentFile?.mkdirs()
+            FileOutputStream(destination).use { output ->
+                if (!outputBitmap.compress(Bitmap.CompressFormat.JPEG, quality, output)) {
+                    return null
+                }
+            }
+            destination
         } catch (e: Exception) {
-            e.printStackTrace()
+            null
         }
-        return null
     }
 
-    fun resizeAndCompressImageFromUri(
+    private fun calculateSampleSize(
+        width: Int,
+        height: Int,
+        targetWidth: Int?,
+        targetHeight: Int?
+    ): Int {
+        if (targetWidth == null || targetHeight == null) return 1
+        var sampleSize = 1
+        while (width / (sampleSize * 2) >= targetWidth &&
+            height / (sampleSize * 2) >= targetHeight
+        ) {
+            sampleSize *= 2
+        }
+        return sampleSize
+    }
+
+    private fun applyExifOrientation(
         context: Context,
         imageUri: Uri,
-        targetWidth: Int = 244,
-        targetHeight: Int = 244,
-        quality: Int = 100
-    ): File? {
-        try {
-
-            val inputStream = context.contentResolver.openInputStream(imageUri)
-            val originalBitmap = BitmapFactory.decodeStream(inputStream)
-            inputStream?.close()
-
-            val resizedBitmap = Bitmap.createScaledBitmap(originalBitmap, targetWidth, targetHeight, true)
-
-            val file = File(context.cacheDir, "resize_and_compressed${System.currentTimeMillis()}.jpg")
-            val outputStream = FileOutputStream(file)
-
-            resizedBitmap.compress(Bitmap.CompressFormat.PNG, quality, outputStream)
-            outputStream.flush()
-            outputStream.close()
-
-            return file
+        bitmap: Bitmap
+    ): Bitmap {
+        return try {
+            val orientation = context.contentResolver.openInputStream(imageUri)?.use { stream ->
+                ExifInterface(stream).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_NORMAL
+                )
+            } ?: ExifInterface.ORIENTATION_NORMAL
+            val matrix = Matrix()
+            when (orientation) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+                ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+                ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+                ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+                ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+                ExifInterface.ORIENTATION_TRANSPOSE -> {
+                    matrix.postRotate(90f)
+                    matrix.postScale(-1f, 1f)
+                }
+                ExifInterface.ORIENTATION_TRANSVERSE -> {
+                    matrix.postRotate(270f)
+                    matrix.postScale(-1f, 1f)
+                }
+                else -> return bitmap
+            }
+            Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
         } catch (e: Exception) {
-            e.printStackTrace()
+            bitmap
         }
-        return null
     }
 }

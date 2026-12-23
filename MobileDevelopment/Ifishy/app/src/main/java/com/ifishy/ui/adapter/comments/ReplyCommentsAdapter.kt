@@ -19,7 +19,7 @@ class ReplyCommentsAdapter: RecyclerView.Adapter<ReplyCommentsAdapter.ViewHolder
         fun bind(item: RepliesItem,context: Context){
             binding.content.text = item.content
             binding.username.text = item.username
-            binding.date.text = Date.format(item.createdAt!!)
+            binding.date.text = item.createdAt?.let { Date.format(it) } ?: ""
 
             Glide.with(context)
                 .load(item.profilePicture)
@@ -54,9 +54,7 @@ class ReplyCommentsAdapter: RecyclerView.Adapter<ReplyCommentsAdapter.ViewHolder
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         val replies = asyncListDiffer.currentList[position]
-        if (replies != null) {
-            holder.bind(replies,holder.itemView.context)
-        }
+        holder.bind(replies,holder.itemView.context)
     }
 
 }

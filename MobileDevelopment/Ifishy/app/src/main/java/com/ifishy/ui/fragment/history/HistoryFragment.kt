@@ -36,6 +36,9 @@ class HistoryFragment : Fragment() {
     private val historyViewModel: HistoryViewModel by viewModels()
     private val adapter: HistoryAdapter by lazy { HistoryAdapter() }
     private var lisHistory: List<DataItem>? = null
+    private var token: String = ""
+    private var email: String = ""
+    private var profileRequested: Boolean = false
 
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?,
@@ -48,17 +51,112 @@ class HistoryFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        preferenceViewModel.token.observe(viewLifecycleOwner){token->
-            preferenceViewModel.email.observe(viewLifecycleOwner){email->
-                getProfileInfo(token,email)
+        token = ""
+        email = ""
+        profileRequested = false
+
+        binding.history.adapter = adapter
+        binding.history.layoutManager = LinearLayoutManager(requireActivity())
+        adapter.setOnItemClickListener(object : HistoryAdapter.OnClick {
+            override fun onItemClicked(item: DataItem) {
+                startActivity(
+                    Intent(requireActivity(), HistoryDetailActivity::class.java)
+                        .putExtra(HistoryDetailActivity.DISEASE_NAME, item.disease)
+                        .putExtra(HistoryDetailActivity.PERCENTAGE, "${item.confidence}%")
+                        .putExtra(HistoryDetailActivity.DISEASE_CAUSE, item.description)
+                        .putExtra(
+                            HistoryDetailActivity.VALIDATION,
+                            item.validation?.toString().orEmpty()
+                        )
+                        .putExtra(HistoryDetailActivity.DISEASE_IMAGE, item.fishImage)
+                        .putExtra(HistoryDetailActivity.DISEASE_TREATMENT, item.treatment)
+                )
+            }
+        })
+
+        preferenceViewModel.token.observe(viewLifecycleOwner) { value ->
+            token = value.orEmpty()
+            loadProfileIfReady()
+        }
+
+        preferenceViewModel.email.observe(viewLifecycleOwner) { value ->
+            email = value.orEmpty()
+            loadProfileIfReady()
+        }
+
+        profileViewModel.profile.observe(viewLifecycleOwner) { response ->
+            if (!profileRequested) return@observe
+            when (response) {
+                is ResponseState.Loading -> {
+                    isLoading(true)
+                }
+                is ResponseState.Success -> {
+                    val userId = response.data.profile?.id
+                    if (userId == null) {
+                        isLoading(false)
+                        binding.history.visibility = View.GONE
+                        binding.error.apply {
+                            visibility = View.VISIBLE
+                            text = getString(R.string.load_profile_error)
+                        }
+                    } else {
+                        getHistory(userId)
+                    }
+                }
+                is ResponseState.Error -> {
+                    isLoading(false)
+                    binding.history.visibility = View.GONE
+                    binding.error.apply {
+                        visibility = View.VISIBLE
+                        text = response.message
+                    }
+                }
+            }
+        }
+
+        historyViewModel.getScanHistory.observe(viewLifecycleOwner) { response ->
+            when (response) {
+                is ResponseState.Loading -> {
+                    isLoading(true)
+                }
+                is ResponseState.Success -> {
+                    isLoading(false)
+                    val historyData = response.data.data.orEmpty()
+                    lisHistory = historyData
+                    if (historyData.isEmpty()) {
+                        binding.history.visibility = View.GONE
+                        binding.error.apply {
+                            visibility = View.VISIBLE
+                            text = context.getString(R.string.belum_ada_history)
+                        }
+                    } else {
+                        adapter.submitData(historyData)
+                        binding.history.visibility = View.VISIBLE
+                    }
+                }
+                is ResponseState.Error -> {
+                    isLoading(false)
+                    binding.history.visibility = View.GONE
+                    binding.error.visibility = View.VISIBLE
+                    binding.error.text = response.message
+                }
+            }
+        }
+
+        parentFragmentManager.setFragmentResultListener(
+            DatePickerFragment.REQUEST_KEY,
+            viewLifecycleOwner
+        ) { _, bundle ->
+            bundle.getString(DatePickerFragment.DATE_KEY)?.let { selectedDate ->
+                filterByDate(selectedDate)
             }
         }
 
         binding.dateButton.setOnClickListener {
-            val datePickerFragment = DatePickerFragment { selectedDate ->
-                filterByDate(selectedDate)
-            }
-            datePickerFragment.show(parentFragmentManager, DatePickerFragment::class.java.simpleName)
+            DatePickerFragment().show(
+                parentFragmentManager,
+                DatePickerFragment::class.java.simpleName
+            )
         }
 
         binding.search.addTextChangedListener(object : TextWatcher {
@@ -81,6 +179,12 @@ class HistoryFragment : Fragment() {
 
         })
 
+    }
+
+    private fun loadProfileIfReady() {
+        if (token.isNotEmpty() && email.isNotEmpty()) {
+            getProfileInfo(token, email)
+        }
     }
 
     private fun isLoading(loading:Boolean){
@@ -121,70 +225,16 @@ class HistoryFragment : Fragment() {
     }
 
     private fun getHistory(userId:Int){
-        historyViewModel.getScanHistory(userId).apply {
-            historyViewModel.getScanHistory.observe(viewLifecycleOwner){response->
-                when(response){
-                    is ResponseState.Loading -> {
-                        isLoading(true)
-                    }
-                    is ResponseState.Success -> {
-                        isLoading(false)
-                        if (response.data.data?.isEmpty()!!){
-                            binding.history.visibility = View.GONE
-                            binding.error.apply {
-                                this.visibility = View.VISIBLE
-                                this.text = context.getString(R.string.belum_ada_history)
-                            }
-                        }else{
-                            binding.history.adapter = adapter
-                            binding.history.layoutManager = LinearLayoutManager(requireActivity())
-                            lisHistory = response.data.data
-                            adapter.submitData(response.data.data)
-                            adapter.setOnItemClickListener(object : HistoryAdapter.OnClick{
-                                override fun onItemClicked(item: DataItem) {
-                                    startActivity(Intent(requireActivity(),HistoryDetailActivity::class.java)
-                                        .putExtra(HistoryDetailActivity.DISEASE_NAME,item.disease)
-                                        .putExtra(HistoryDetailActivity.PERCENTAGE,"${item.confidence}%")
-                                        .putExtra(HistoryDetailActivity.DISEASE_CAUSE,item.description)
-                                        .putExtra(HistoryDetailActivity.VALIDATION,item.validation.toString())
-                                        .putExtra(HistoryDetailActivity.DISEASE_IMAGE,item.fishImage)
-                                        .putExtra(HistoryDetailActivity.DISEASE_TREATMENT,item.treatment)
-                                    )
-                                }
-
-                            })
-                        }
-                    }
-                    is ResponseState.Error -> {
-                        isLoading(false)
-                        binding.error.visibility =View.VISIBLE
-                        binding.error.text = response.message
-                    }
-                }
-            }
-        }
+        historyViewModel.getScanHistory(userId)
     }
 
     private fun getProfileInfo(token: String, email: String) {
-        profileViewModel.getProfile(token, email).apply {
-            profileViewModel.profile.observe(viewLifecycleOwner) { response ->
-                when (response) {
-                    is ResponseState.Loading -> {
-                        isLoading(true)
-                    }
-                    is ResponseState.Success -> {
-                        getHistory(response.data.profile?.id!!)
-                    }
-                    is ResponseState.Error -> {
-
-                    }
-                }
-            }
-        }
+        profileRequested = true
+        profileViewModel.getProfile(token, email)
     }
 
-    override fun onDestroy() {
-        super.onDestroy()
+    override fun onDestroyView() {
+        super.onDestroyView()
         _binding = null
     }
 

@@ -15,6 +15,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.bumptech.glide.Glide
@@ -29,6 +30,7 @@ import com.ifishy.utils.Dialog
 import com.ifishy.utils.ResponseState
 import com.yalantis.ucrop.UCrop
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.asRequestBody
@@ -41,6 +43,9 @@ class EditProfileActivity : AppCompatActivity() {
     private val profileViewModel: ProfileViewModel by viewModels()
     private val preferenceViewModel: PreferenceViewModel by viewModels()
     private var email: String? = null
+    private var currentToken: String = ""
+    private var profileRequested = false
+    private var pendingEmail: String? = null
 
     private val lauchPicker = registerForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -72,12 +77,7 @@ class EditProfileActivity : AppCompatActivity() {
             binding.pp.setImageURI(it)
         }
 
-        preferenceViewModel.token.observe(this@EditProfileActivity) { token ->
-            preferenceViewModel.email.observe(this@EditProfileActivity) { email ->
-                getProfile(token, email)
-                this@EditProfileActivity.email = email
-            }
-        }
+        setupObservers()
 
         binding.back.setOnClickListener {
             finish()
@@ -146,26 +146,124 @@ class EditProfileActivity : AppCompatActivity() {
         }
 
         binding.update.setOnClickListener {
-            preferenceViewModel.token.observe(this@EditProfileActivity) { token ->
+            if (currentToken.isBlank()) return@setOnClickListener
+            if (!isValid()) return@setOnClickListener
 
-                if (profileViewModel.imageProfile != null){
-                    updatePhoto(token)
+            if (profileViewModel.imageProfile != null) {
+                updatePhoto(currentToken)
+            }
+
+            editProfile(
+                currentToken, EditProfileRequest(
+                    email = binding.email.text.toString(),
+                    username = binding.username.text.toString(),
+                    password = binding.oldPassword.text.toString(),
+                    newPassword = binding.newPassword.text.toString()
+                )
+            )
+        }
+
+    }
+
+    private fun setupObservers() {
+        preferenceViewModel.token.observe(this) { token ->
+            currentToken = token
+            loadProfileIfReady()
+        }
+
+        preferenceViewModel.email.observe(this) { email ->
+            this.email = email
+            loadProfileIfReady()
+        }
+
+        profileViewModel.profile.observe(this) { response ->
+            when (response) {
+                is ResponseState.Loading -> {}
+                is ResponseState.Success -> {
+                    Glide.with(this)
+                        .load(response.data.profile?.profilePhoto)
+                        .placeholder(R.drawable.user_placeholder)
+                        .error(R.drawable.user_placeholder)
+                        .into(binding.pp)
+                    binding.username.text = Editable.Factory.getInstance()
+                        .newEditable(response.data.profile?.username)
+                    binding.email.text =
+                        Editable.Factory.getInstance().newEditable(response.data.profile?.email)
                 }
 
-                if (isValid()){
-                    editProfile(
-                        token, EditProfileRequest(
-                            email = binding.email.text.toString(),
-                            username = binding.username.text.toString(),
-                            password = binding.oldPassword.text.toString(),
-                            newPassword = binding.newPassword.text.toString()
-                        )
-                    )
+                is ResponseState.Error -> {
+                    Toast.makeText(
+                        this,
+                        getString(R.string.load_profile_error), Toast.LENGTH_SHORT
+                    ).show()
                 }
-
             }
         }
 
+        profileViewModel.updatePhoto.observe(this) { event ->
+            event.getContentIfNotHandled()?.let { response ->
+                when (response) {
+                    is ResponseState.Loading -> {}
+                    is ResponseState.Success -> {}
+                    is ResponseState.Error -> {
+                        Toast.makeText(this,
+                            getString(R.string.upload_photo_failed), Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+        }
+
+        profileViewModel.editProfile.observe(this) { event ->
+            event.getContentIfNotHandled()?.let { response ->
+                when (response) {
+                    is ResponseState.Loading -> {
+                        isLoading(true)
+                    }
+
+                    is ResponseState.Success -> {
+                        isLoading(false)
+                        Dialog.messageDialog(
+                            supportFragmentManager,
+                            getString(R.string.edit_profile_success),
+                            getString(R.string.your_profile_updated)
+                        ) {
+                            if (pendingEmail != email) {
+                                lifecycleScope.launch {
+                                    preferenceViewModel.clearSession()
+                                    startActivity(
+                                        Intent(this@EditProfileActivity, LoginActivity::class.java)
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                                    )
+                                    finish()
+                                }
+                            } else {
+                                startActivity(
+                                    Intent(this@EditProfileActivity, MainActivity::class.java)
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                                )
+                                finish()
+                            }
+                        }
+                    }
+
+                    is ResponseState.Error -> {
+                        isLoading(false)
+                        Dialog.messageDialog(
+                            supportFragmentManager,
+                            getString(R.string.edit_profile_error), response.message
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun loadProfileIfReady() {
+        if (profileRequested) return
+        val currentEmail = email
+        if (currentToken.isBlank() || currentEmail.isNullOrBlank()) return
+        profileRequested = true
+        profileViewModel.getProfile(currentToken, currentEmail)
     }
 
     private fun isValid(): Boolean {
@@ -210,13 +308,23 @@ class EditProfileActivity : AppCompatActivity() {
     }
 
     private fun updatePhoto(token: String) {
+        val imageUri = profileViewModel.imageProfile ?: return
         val file = File(applicationContext.cacheDir, "profile_img_temp")
-        val inputStream =
-            applicationContext.contentResolver.openInputStream(profileViewModel.imageProfile!!)
-        inputStream?.use { input ->
-            file.outputStream().use { output ->
-                input.copyTo(output)
+        val copied = try {
+            val inputStream = applicationContext.contentResolver.openInputStream(imageUri)
+                ?: return showPhotoUploadFailure()
+            inputStream.use { input ->
+                file.outputStream().use { output ->
+                    input.copyTo(output)
+                }
             }
+            true
+        } catch (_: Exception) {
+            false
+        }
+        if (!copied) {
+            showPhotoUploadFailure()
+            return
         }
         val image = MultipartBody.Part.createFormData(
             "image",
@@ -224,95 +332,20 @@ class EditProfileActivity : AppCompatActivity() {
             file.asRequestBody("image/jpeg".toMediaTypeOrNull())
         )
 
-        profileViewModel.updatePhoto(token, image).apply {
-            profileViewModel.updatePhoto.observe(this@EditProfileActivity) { event ->
-                event.getContentIfNotHandled()?.let { response ->
-                    when (response) {
-                        is ResponseState.Loading -> {}
-                        is ResponseState.Success -> {}
-                        is ResponseState.Error -> {
-                            Toast.makeText(this@EditProfileActivity,
-                                getString(R.string.upload_photo_failed), Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                }
-            }
-        }
+        profileViewModel.updatePhoto(token, image)
+    }
 
+    private fun showPhotoUploadFailure() {
+        Toast.makeText(
+            this,
+            getString(R.string.upload_photo_failed),
+            Toast.LENGTH_SHORT
+        ).show()
     }
 
     private fun editProfile(token: String, userData: EditProfileRequest) {
-        profileViewModel.editProfile(token, userData).apply {
-            profileViewModel.editProfile.observe(this@EditProfileActivity) { event ->
-                event.getContentIfNotHandled()?.let { response ->
-                    when (response) {
-                        is ResponseState.Loading -> {
-                            isLoading(true)
-                        }
-
-                        is ResponseState.Success -> {
-                            isLoading(false)
-                            Dialog.messageDialog(
-                                supportFragmentManager,
-                                getString(R.string.edit_profile_success),
-                                getString(R.string.your_profile_updated)
-                            ) {
-                                if (userData.email != email) {
-                                    preferenceViewModel.clearSession()
-                                    startActivity(
-                                        Intent(this@EditProfileActivity, LoginActivity::class.java)
-                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                                    )
-                                    finish()
-                                } else {
-                                    startActivity(
-                                        Intent(this@EditProfileActivity, MainActivity::class.java)
-                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                                    )
-                                    finish()
-                                }
-                            }
-                        }
-
-                        is ResponseState.Error -> {
-                            isLoading(false)
-                            Dialog.messageDialog(
-                                supportFragmentManager,
-                                getString(R.string.edit_profile_error), response.message
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    private fun getProfile(token: String, email: String) {
-        profileViewModel.getProfile(token, email).apply {
-            profileViewModel.profile.observe(this@EditProfileActivity) { response ->
-                when (response) {
-                    is ResponseState.Loading -> {}
-                    is ResponseState.Success -> {
-                        Glide.with(this@EditProfileActivity)
-                            .load(response.data.profile?.profilePhoto)
-                            .placeholder(R.drawable.user_placeholder)
-                            .error(R.drawable.user_placeholder)
-                            .into(binding.pp)
-                        binding.username.text = Editable.Factory.getInstance()
-                            .newEditable(response.data.profile?.username)
-                        binding.email.text =
-                            Editable.Factory.getInstance().newEditable(response.data.profile?.email)
-                    }
-
-                    is ResponseState.Error -> {
-                        Toast.makeText(
-                            this@EditProfileActivity,
-                            getString(R.string.load_profile_error), Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                }
-            }
-        }
+        pendingEmail = userData.email
+        profileViewModel.editProfile(token, userData)
     }
 
 }

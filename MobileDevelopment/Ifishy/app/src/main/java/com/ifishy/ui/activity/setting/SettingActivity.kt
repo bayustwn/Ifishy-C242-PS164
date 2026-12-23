@@ -10,6 +10,7 @@ import android.widget.ArrayAdapter
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.lifecycle.lifecycleScope
 import com.ifishy.R
 import com.ifishy.data.preference.PreferenceViewModel
 import com.ifishy.databinding.ActivitySettingBinding
@@ -18,6 +19,7 @@ import com.ifishy.ui.activity.faq.FrequentlyAskMenu
 import com.ifishy.utils.Dialog
 import com.ifishy.utils.Language
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
 
 
 @AndroidEntryPoint
@@ -53,27 +55,32 @@ class SettingActivity : AppCompatActivity() {
 
 
         preferenceViewModel.theme.observe(this) { isDark ->
-            if (isDark != null) {
+            if (isDark != null && binding.switchNight.isChecked != isDark) {
                 binding.switchNight.isChecked = isDark
-            }
-            binding.switchNight.setOnCheckedChangeListener { _, isChecked ->
-                val isDarkMode = preferenceViewModel.saveTheme(isChecked)
-                AppCompatDelegate.setDefaultNightMode(
-                    if (isDarkMode) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
-                )
-
             }
         }
 
+        binding.switchNight.setOnCheckedChangeListener { _, isChecked ->
+            setTheme(isChecked)
+        }
     }
 
+    private fun setTheme(isDark: Boolean) {
+        lifecycleScope.launch {
+            preferenceViewModel.saveTheme(isDark)
+            AppCompatDelegate.setDefaultNightMode(
+                if (isDark) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO
+            )
+        }
+    }
 
     private fun logout() {
         Dialog.confirmDialog(
             supportFragmentManager, getString(R.string.are_you_sure),
             getString(R.string.want_to_logout)
         ) {
-            preferenceViewModel.clearSession().apply {
+            lifecycleScope.launch {
+                preferenceViewModel.clearSession()
                 startActivity(
                     Intent(this@SettingActivity, LoginActivity::class.java)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)

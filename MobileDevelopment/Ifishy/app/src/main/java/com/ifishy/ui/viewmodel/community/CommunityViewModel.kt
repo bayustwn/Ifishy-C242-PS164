@@ -96,7 +96,7 @@ class CommunityViewModel @Inject constructor(@Named ("CommunityRepository") priv
             addUpvote.value = SingleEvent(ResponseState.Loading)
 
             val response = communityRepository.addUpvote(token,id)
-            addReply.postValue(response)
+            addUpvote.postValue(response)
         }
     }
 

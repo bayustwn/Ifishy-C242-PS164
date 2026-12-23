@@ -30,6 +30,8 @@ class CommentsModalFragment : BottomSheetDialogFragment() {
     private var _binding: FragmentCommentsModalBinding? = null
     private val binding get() = _binding!!
     private val commentsAdapter by lazy { PostsCommentsAdapter() }
+    private var token: String? = null
+    private var email: String? = null
 
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?,
@@ -39,89 +41,178 @@ class CommentsModalFragment : BottomSheetDialogFragment() {
         return binding.root
     }
 
-    override fun onResume() {
-        super.onResume()
-        preferenceViewModel.token.observe(viewLifecycleOwner) { token ->
-            getAllComments(token, arguments?.getInt("ID")!!)
-            preferenceViewModel.email.observe(viewLifecycleOwner) { email ->
-                getMyProfile(token, email)
-            }
-        }
-    }
-
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        val bottomSheet =
-            dialog?.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
-        val behavior = BottomSheetBehavior.from(bottomSheet!!)
+        token = null
+        email = null
+        val postId = arguments?.getInt("ID") ?: return
+        dialog?.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)
+            ?.let { bottomSheet ->
+                BottomSheetBehavior.from(bottomSheet).state = BottomSheetBehavior.STATE_EXPANDED
+            }
 
-        behavior.state = BottomSheetBehavior.STATE_EXPANDED
+        communityViewModel.comments.observe(viewLifecycleOwner) { response ->
+            when (response) {
+                is ResponseState.Loading -> {
+                    isLoading(true)
+                }
 
-        preferenceViewModel.token.observe(viewLifecycleOwner) { token ->
-            getAllComments(token, arguments?.getInt("ID")!!)
-            preferenceViewModel.email.observe(viewLifecycleOwner) { email ->
-                getMyProfile(token, email)
+                is ResponseState.Success -> {
+                    isLoading(false)
+                    if (response.data.comments?.isEmpty() == true){
+                        binding.comments.visibility = View.GONE
+                        binding.error.apply {
+                            this.visibility = View.VISIBLE
+                            this.text = context.getString(R.string.no_comments_yet)
+                        }
+                    }else{
+                        binding.comments.visibility = View.VISIBLE
+                        binding.error.apply {
+                            this.visibility = View.GONE
+                            this.text = ""
+                        }
+                        response.data.comments?.let { commentsAdapter.submitData(it.reversed()) }
+                        binding.comments.apply {
+                            this.adapter = commentsAdapter
+                            this.layoutManager = LinearLayoutManager(requireActivity())
+                            commentsAdapter.onItemClicked(object : PostsCommentsAdapter.OnClick {
+                                override fun onClickedItem(id: Int) {
+                                    val bundle = Bundle()
+                                    bundle.putInt("ID", id)
+                                    val replyDialog = ReplyModalFragment()
+                                    replyDialog.arguments = bundle
+                                    parentFragmentManager.commit {
+                                        add(replyDialog,replyDialog::class.java.simpleName)
+                                        addToBackStack(null)
+                                    }
+                                }
+
+                                override fun like(id: Int) {
+                                    token?.let { like(it, id) }
+                                }
+
+                                override fun unLike(id: Int) {
+                                    token?.let { unLike(it, id) }
+                                }
+                            })
+                        }
+                    }
+
+                }
+
+                is ResponseState.Error -> {
+                    isLoading(false)
+                    binding.comments.visibility = View.GONE
+                    binding.error.apply {
+                        this.visibility = View.VISIBLE
+                        this.text = response.message
+                    }
+                }
             }
         }
 
-        binding.send.setOnClickListener {
+        profileViewModel.profile.observe(viewLifecycleOwner) { response ->
+            when (response) {
+                is ResponseState.Loading -> {
+                    binding.profile.setImageDrawable(
+                        ContextCompat.getDrawable(
+                            requireActivity(),
+                            R.drawable.user_placeholder
+                        )
+                    )
+                }
 
-            if (binding.commentsContent.text.isNotEmpty()) {
-                preferenceViewModel.token.observe(viewLifecycleOwner) { token ->
-                    addComment(
-                        token,
-                        arguments?.getInt("ID")!!,
-                        binding.commentsContent.text.toString()
+                is ResponseState.Success -> {
+                    Glide.with(requireActivity())
+                        .load(response.data.profile?.profilePhoto)
+                        .placeholder(
+                            ContextCompat.getDrawable(
+                                requireActivity(),
+                                R.drawable.user_placeholder
+                            )
+                        )
+                        .error(
+                            ContextCompat.getDrawable(
+                                requireActivity(),
+                                R.drawable.user_placeholder
+                            )
+                        )
+                        .into(binding.profile)
+                }
+
+                is ResponseState.Error -> {
+                    binding.profile.setImageDrawable(
+                        ContextCompat.getDrawable(
+                            requireActivity(),
+                            R.drawable.user_placeholder
+                        )
                     )
                 }
             }
         }
-    }
 
-
-    private fun getMyProfile(token: String, email: String) {
-        profileViewModel.getProfile(token, email).apply {
-            profileViewModel.profile.observe(viewLifecycleOwner) { response ->
+        communityViewModel.addComment.observe(viewLifecycleOwner) { event ->
+            event.getContentIfNotHandled()?.let { response ->
                 when (response) {
-                    is ResponseState.Loading -> {
-                        binding.profile.setImageDrawable(
-                            ContextCompat.getDrawable(
-                                requireActivity(),
-                                R.drawable.user_placeholder
-                            )
-                        )
+                    ResponseState.Loading -> {
+                        isUploadLoading(true)
                     }
 
                     is ResponseState.Success -> {
-                        Glide.with(requireActivity())
-                            .load(response.data.profile?.profilePhoto)
-                            .placeholder(
-                                ContextCompat.getDrawable(
-                                    requireActivity(),
-                                    R.drawable.user_placeholder
-                                )
-                            )
-                            .error(
-                                ContextCompat.getDrawable(
-                                    requireActivity(),
-                                    R.drawable.user_placeholder
-                                )
-                            )
-                            .into(binding.profile)
+                        isUploadLoading(false)
+                        Toast.makeText(
+                            requireActivity(),
+                            response.data.message.toString(),
+                            Toast.LENGTH_SHORT
+                        ).show()
+                        token?.let { getAllComments(it, postId) }
+                        binding.commentsContent.text.clear()
+                        binding.commentsContent.clearFocus()
                     }
 
                     is ResponseState.Error -> {
-                        binding.profile.setImageDrawable(
-                            ContextCompat.getDrawable(
-                                requireActivity(),
-                                R.drawable.user_placeholder
-                            )
-                        )
+                        isUploadLoading(false)
+                        Toast.makeText(
+                            requireActivity(),
+                            getString(R.string.error_comments),
+                            Toast.LENGTH_SHORT
+                        ).show()
                     }
                 }
             }
         }
+
+        communityViewModel.likePost.observe(viewLifecycleOwner){event->
+            event.getContentIfNotHandled()
+        }
+
+        communityViewModel.unLikePost.observe(viewLifecycleOwner){event->
+            event.getContentIfNotHandled()
+        }
+
+        preferenceViewModel.token.observe(viewLifecycleOwner) { token ->
+            this.token = token
+            getAllComments(token, postId)
+            email?.let { getMyProfile(token, it) }
+        }
+
+        preferenceViewModel.email.observe(viewLifecycleOwner) { email ->
+            this.email = email
+            token?.let { getMyProfile(it, email) }
+        }
+
+        binding.send.setOnClickListener {
+            if (binding.commentsContent.text.isNotEmpty()) {
+                token?.let {
+                    addComment(it, postId, binding.commentsContent.text.toString())
+                }
+            }
+        }
+    }
+
+    private fun getMyProfile(token: String, email: String) {
+        profileViewModel.getProfile(token, email)
     }
 
     private fun isLoading(loading: Boolean) {
@@ -136,67 +227,7 @@ class CommentsModalFragment : BottomSheetDialogFragment() {
     }
 
     private fun getAllComments(token: String, id: Int) {
-        communityViewModel.getAllComments(token, id).apply {
-            communityViewModel.comments.observe(viewLifecycleOwner) { response ->
-                when (response) {
-                    is ResponseState.Loading -> {
-                        isLoading(true)
-                    }
-
-                    is ResponseState.Success -> {
-                        isLoading(false)
-                        if (response.data.comments?.isEmpty() == true){
-                            binding.comments.visibility = View.GONE
-                            binding.error.apply {
-                                this.visibility = View.VISIBLE
-                                this.text = context.getString(R.string.no_comments_yet)
-                            }
-                        }else{
-                            binding.comments.visibility = View.VISIBLE
-                            binding.error.apply {
-                                this.visibility = View.GONE
-                                this.text = ""
-                            }
-                            response.data.comments?.let { commentsAdapter.submitData(it.reversed()) }
-                            binding.comments.apply {
-                                this.adapter = commentsAdapter
-                                this.layoutManager = LinearLayoutManager(requireActivity())
-                                commentsAdapter.onItemClicked(object : PostsCommentsAdapter.OnClick {
-                                    override fun onClickedItem(id: Int) {
-                                        val bundle = Bundle()
-                                        bundle.putInt("ID", id)
-                                        val replyDialog = ReplyModalFragment()
-                                        replyDialog.arguments = bundle
-                                        parentFragmentManager.commit {
-                                            add(replyDialog,replyDialog::class.java.simpleName)
-                                            addToBackStack(null)
-                                        }
-                                    }
-
-                                    override fun like(id: Int) {
-                                        like(token,id)
-                                    }
-
-                                    override fun unLike(id: Int) {
-                                        unLike(token,id)
-                                    }
-                                })
-                            }
-                        }
-
-                    }
-
-                    is ResponseState.Error -> {
-                        isLoading(false)
-                        binding.comments.visibility = View.GONE
-                        binding.error.apply {
-                            this.visibility = View.VISIBLE
-                            this.text = response.message
-                        }
-                    }
-                }
-            }
-        }
+        communityViewModel.getAllComments(token, id)
     }
 
     private fun isUploadLoading(loading: Boolean){
@@ -216,58 +247,19 @@ class CommentsModalFragment : BottomSheetDialogFragment() {
     }
 
     private fun addComment(token: String, id: Int, content: String) {
-        communityViewModel.addComments(token, id, content).apply {
-            communityViewModel.addComment.observe(viewLifecycleOwner) { event ->
-                event.getContentIfNotHandled()?.let { response ->
-                    when (response) {
-                        ResponseState.Loading -> {
-                            isUploadLoading(true)
-                        }
-
-                        is ResponseState.Success -> {
-                            isUploadLoading(false)
-                            Toast.makeText(
-                                requireActivity(),
-                                response.data.message.toString(),
-                                Toast.LENGTH_SHORT
-                            ).show()
-                            getAllComments(token,id)
-                            binding.commentsContent.text.clear()
-                            binding.commentsContent.clearFocus()
-                        }
-
-                        is ResponseState.Error -> {
-                            isUploadLoading(false)
-                            Toast.makeText(
-                                requireActivity(),
-                                getString(R.string.error_comments),
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    }
-                }
-            }
-        }
+        communityViewModel.addComments(token, id, content)
     }
 
     private fun like(token: String,id: Int){
-        communityViewModel.likePost(token,id).apply {
-            communityViewModel.likePost.observe(viewLifecycleOwner){event->
-                event.getContentIfNotHandled()
-            }
-        }
+        communityViewModel.likePost(token,id)
     }
 
     private fun unLike(token: String,id: Int){
-        communityViewModel.unLikePost(token,id).apply{
-            communityViewModel.unLikePost.observe(viewLifecycleOwner){event->
-                event.getContentIfNotHandled()
-            }
-        }
+        communityViewModel.unLikePost(token,id)
     }
 
-    override fun onDestroy() {
-        super.onDestroy()
+    override fun onDestroyView() {
+        super.onDestroyView()
         _binding = null
     }
 

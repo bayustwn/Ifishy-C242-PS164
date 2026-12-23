@@ -118,7 +118,7 @@ class SignUpActivity : AppCompatActivity(), View.OnClickListener {
         val matchPassword = passwordText == binding.confirmPass.text.toString()
 
         if (!matchPassword && confirmPassValid) {
-            binding.confirmPass.error = "Konfirmasi password tidak cocok"
+            binding.confirmPass.error = getString(R.string.password_tidak_cocok)
             return false
         } else {
             binding.confirmPass.error = null

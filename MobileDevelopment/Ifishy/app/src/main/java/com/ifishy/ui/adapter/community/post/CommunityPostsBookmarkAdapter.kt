@@ -47,9 +47,9 @@ class CommunityPostsBookmarkAdapter : RecyclerView.Adapter<CommunityPostsBookmar
             }
             binding.date.text = item.createdAt?.let { Date.format(it) }
             binding.user.text = item.username
-            binding.commentsCount.text = item.comments?.size.toString()
+            binding.commentsCount.text = (item.comments?.size ?: 0).toString()
             binding.title.text = item.title
-            binding.shareCount.text = item.shareCount.toString()
+            binding.shareCount.text = (item.shareCount ?: 0).toString()
 
             Glide.with(context)
                 .load(item.imageUrl)

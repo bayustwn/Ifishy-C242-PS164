@@ -33,17 +33,18 @@ class AddPostActivity : AppCompatActivity(), View.OnClickListener {
     private lateinit var binding: ActivityAddPostBinding
     private val communityViewModel: CommunityViewModel by viewModels()
     private val preferenceViewModel: PreferenceViewModel by viewModels()
+    private var token: String = ""
 
 
     private val launchPicker = registerForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ){ uri->
         binding.cover.isEnabled = true
+        binding.send.isEnabled = true
         if(uri !=null){
             communityViewModel.imagePost = uri
             binding.cover.setImageURI(uri)
         }else{
-            binding.send.isEnabled = true
             Toast.makeText(applicationContext,
                 getString(R.string.no_image_selected),Toast.LENGTH_SHORT).show()
         }
@@ -54,6 +55,33 @@ class AddPostActivity : AppCompatActivity(), View.OnClickListener {
         supportActionBar?.hide()
         binding = ActivityAddPostBinding.inflate(layoutInflater)
         setContentView(binding.root)
+
+        preferenceViewModel.token.observe(this@AddPostActivity){ value->
+            token = value.orEmpty()
+        }
+
+        communityViewModel.uploadPost.observe(this@AddPostActivity){ event->
+            event.getContentIfNotHandled()?.let { response->
+                when(response){
+                    is ResponseState.Loading -> {
+                        isLoading(true)
+                    }
+                    is ResponseState.Success -> {
+                        isLoading(false)
+                        Dialog.messageDialog(supportFragmentManager,"Success Upload",
+                            response.data.message.toString()){
+                            finish()
+                        }
+                    }
+                    is ResponseState.Error -> {
+                        isLoading(false)
+                        binding.send.isEnabled = true
+                        Dialog.messageDialog(supportFragmentManager,
+                            getString(R.string.error_upload),response.message)
+                    }
+                }
+            }
+        }
 
         binding.cover.apply {
             this.setImageURI(communityViewModel.imagePost)
@@ -68,50 +96,48 @@ class AddPostActivity : AppCompatActivity(), View.OnClickListener {
         if (loading){
             binding.loading.visibility = View.VISIBLE
             binding.send.setImageDrawable(null)
+            binding.cover.isEnabled = false
         }else{
             binding.loading.visibility = View.GONE
             binding.send.setImageResource(R.drawable.send)
+            binding.cover.isEnabled = true
         }
     }
 
-    private fun upload(){
+    private fun upload(token: String){
         val title = binding.title.text.toString().toRequestBody("text/plain".toMediaTypeOrNull())
         val content = binding.content.text.toString().toRequestBody("text/plain".toMediaTypeOrNull())
-        val inputStream = applicationContext.contentResolver.openInputStream(communityViewModel.imagePost!!)
+        val imageUri = communityViewModel.imagePost
         val file = File(applicationContext.cacheDir, "post_img_temp")
-        inputStream?.use { input ->
-            file.outputStream().use { output ->
-                input.copyTo(output)
+        val copied = try {
+            val inputStream = imageUri?.let {
+                applicationContext.contentResolver.openInputStream(it)
+            } ?: return showUploadFailure()
+            inputStream.use { input ->
+                file.outputStream().use { output ->
+                    input.copyTo(output)
+                }
             }
+            true
+        } catch (_: Exception) {
+            false
+        }
+        if (!copied) {
+            showUploadFailure()
+            return
         }
         val image = MultipartBody.Part.createFormData("image",file.name,file.asRequestBody("image/jpeg".toMediaTypeOrNull()))
 
-        preferenceViewModel.token.observe(this@AddPostActivity){token->
-            communityViewModel.uploadPost(token,title,content,image).apply {
-                communityViewModel.uploadPost.observe(this@AddPostActivity){event->
-                    event.getContentIfNotHandled()?.let { response->
-                        when(response){
-                            is ResponseState.Loading -> {
-                                isLoading(true)
-                            }
-                            is ResponseState.Success -> {
-                                isLoading(false)
-                                Dialog.messageDialog(supportFragmentManager,"Success Upload",
-                                    response.data.message.toString()){
-                                    finish()
-                                }
-                            }
-                            is ResponseState.Error -> {
-                                isLoading(false)
-                                binding.send.isEnabled = true
-                                Dialog.messageDialog(supportFragmentManager,
-                                    getString(R.string.error_upload),response.message)
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        communityViewModel.uploadPost(token,title,content,image)
+    }
+
+    private fun showUploadFailure() {
+        binding.send.isEnabled = true
+        Dialog.messageDialog(
+            supportFragmentManager,
+            getString(R.string.error_upload),
+            getString(R.string.no_image_selected)
+        )
     }
 
     private fun isFormNotEmpty(): Boolean{
@@ -130,11 +156,14 @@ class AddPostActivity : AppCompatActivity(), View.OnClickListener {
             }
             binding.send->{
                 binding.send.isEnabled = false
-                if (isFormNotEmpty()){
-                    upload()
+                if (isFormNotEmpty() && token.isNotEmpty()){
+                    upload(token)
                 }else{
-                    Dialog.messageDialog(supportFragmentManager,getString(R.string.error_upload),
-                        getString(R.string.form_empty))
+                    binding.send.isEnabled = true
+                    if (!isFormNotEmpty()){
+                        Dialog.messageDialog(supportFragmentManager,getString(R.string.error_upload),
+                            getString(R.string.form_empty))
+                    }
                 }
             }
             binding.back->{

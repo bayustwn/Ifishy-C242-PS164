@@ -27,6 +27,7 @@ class ProfilePost : Fragment() {
     private var _binding: FragmentProfilePostBinding? = null
     private val binding get() = _binding!!
     private val adapter by lazy { CommunityPostsAdapter() }
+    private var token: String? = null
 
     companion object {
         private const val USERNAME = "USERNAME"
@@ -51,14 +52,76 @@ class ProfilePost : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
+        token = null
         binding.profilePost.apply {
             adapter = this@ProfilePost.adapter
             layoutManager = LinearLayoutManager(requireActivity())
         }
+        adapter.onItemClicked(object : CommunityPostsAdapter.OnClick {
+            override fun getDetail(id: Int?) {
+                val postId = id ?: return
+                startActivity(
+                    Intent(requireActivity(), DetailPostActivity::class.java)
+                        .putExtra(DetailPostActivity.POST_ID, postId)
+                )
+            }
 
+            override fun upVote(id: Int?) {
+                val postId = id ?: return
+                this@ProfilePost.token?.let { upVote(it, postId) }
+            }
+
+            override fun downVote(id: Int?) {
+                val postId = id ?: return
+                this@ProfilePost.token?.let { downVote(it, postId) }
+            }
+        })
+
+        communityViewModel.posts.observe(viewLifecycleOwner) { response ->
+            when(response){
+                is ResponseState.Loading -> {
+                    isLoading(true)
+                }
+                is ResponseState.Success -> {
+                    isLoading(false)
+                    val myPost = response.data.posts.orEmpty()
+                        .filter { it.username == arguments?.getString(USERNAME) }
+                    if (myPost.isNotEmpty()) {
+                        adapter.submitData(myPost)
+                    } else {
+                        binding.profilePost.visibility = View.GONE
+                        binding.error.apply {
+                            this.visibility = View.VISIBLE
+                            this.text = ContextCompat.getString(requireContext(), R.string.no_post)
+                        }
+                    }
+                }
+                is ResponseState.Error -> {
+                    isLoading(false)
+                    binding.profilePost.visibility = View.GONE
+                    binding.error.apply {
+                        this.visibility = View.VISIBLE
+                        this.text = response.message
+                    }
+                }
+            }
+        }
+
+        communityViewModel.addUpvote.observe(viewLifecycleOwner) { event ->
+            if (event.getContentIfNotHandled() is ResponseState.Success) {
+                token?.let { getPosts(it) }
+            }
+        }
+
+        communityViewModel.addDownVote.observe(viewLifecycleOwner) { event ->
+            if (event.getContentIfNotHandled() is ResponseState.Success) {
+                token?.let { getPosts(it) }
+            }
+        }
 
         preferenceViewModel.token.observe(viewLifecycleOwner) { token ->
-                getPosts(token)
+            this.token = token
+            getPosts(token)
         }
 
     }
@@ -82,73 +145,15 @@ class ProfilePost : Fragment() {
     }
 
     private fun getPosts(token: String) {
-        communityViewModel.getAllPosts(token).apply {
-            communityViewModel.posts.observe(viewLifecycleOwner) { response ->
-                when(response){
-                    is ResponseState.Loading -> {
-                        isLoading(true)
-                    }
-                    is ResponseState.Success -> {
-                        isLoading(false)
-                        if (response.data.posts?.isNotEmpty() == true){
-                            val myPost = response.data.posts.filter { it.username == arguments?.getString(USERNAME) }
-                            if (myPost.isNotEmpty()){
-                                adapter.apply {
-                                    this.submitData(myPost)
-                                    this.onItemClicked(object : CommunityPostsAdapter.OnClick {
-                                        override fun getDetail(id: Int?) {
-                                            startActivity(
-                                                Intent(
-                                                    requireActivity(),
-                                                    DetailPostActivity::class.java
-                                                )
-                                                    .putExtra(DetailPostActivity.POST_ID, id)
-                                            )
-                                        }
-
-                                        override fun upVote(id: Int?) = upVote(token, id!!)
-                                        override fun downVote(id: Int?) = downVote(token, id!!)
-                                    })
-                                }
-                            }else{
-                                binding.error.apply {
-                                    this.visibility = View.VISIBLE
-                                    this.text = ContextCompat.getString(requireContext(),R.string.no_post)
-                                }
-                            }
-                        }else{
-                            binding.error.apply {
-                                this.visibility = View.VISIBLE
-                                this.text = ContextCompat.getString(requireContext(),R.string.no_post)
-                            }
-                        }
-                    }
-                    is ResponseState.Error -> {
-                        isLoading(false)
-                        binding.error.apply {
-                            this.visibility = View.GONE
-                            this.text = response.message
-                        }
-                    }
-                }
-            }
-        }
+        communityViewModel.getAllPosts(token)
     }
 
     private fun upVote(token: String, id: Int) {
-        communityViewModel.addUpvote(token, id).apply {
-            communityViewModel.addUpvote.observe(viewLifecycleOwner) { event ->
-                event.getContentIfNotHandled()
-            }
-        }
+        communityViewModel.addUpvote(token, id)
     }
 
     private fun downVote(token: String, id: Int) {
-        communityViewModel.addDownVote(token, id).apply {
-            communityViewModel.addDownVote.observe(viewLifecycleOwner) { event ->
-                event.getContentIfNotHandled()
-            }
-        }
+        communityViewModel.addDownVote(token, id)
     }
 
     override fun onDestroyView() {

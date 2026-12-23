@@ -30,6 +30,8 @@ class DetailPostActivity : AppCompatActivity(), View.OnClickListener {
     private val preferencesViewModel: PreferenceViewModel by viewModels()
     private val bookmarkViewModel: BookmarkViewModel by viewModels()
     private var id:Int?=null
+    private var token: String? = null
+    private var bookmarkCallback: ((Boolean) -> Unit)? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,38 +43,55 @@ class DetailPostActivity : AppCompatActivity(), View.OnClickListener {
         binding.comments.setOnClickListener(this)
 
         id = intent.getIntExtra(POST_ID,0)
-        preferencesViewModel.token.observe(this@DetailPostActivity) { token ->
-            id?.let { id ->
-                getDetail(token, id)
-                isBookmarked(token, id)
-            }
-        }
 
-        preferencesViewModel.token.observe(this@DetailPostActivity){token->
-            binding.bookmarkButton.setOnClickListener {
-                isBookmarked(token, id!!) { isBookmark ->
-                    if (isBookmark) {
-                        removeBookmark(token, BookmarkRequest(id!!, "post"))
-                        binding.bookmarkButton.setImageResource(R.drawable.bookmark_false)
-                    } else {
-                        setBookmark(token, BookmarkRequest(id!!, "post"))
-                        binding.bookmarkButton.setImageResource(R.drawable.bookmark_true)
+        communityViewModel.postById.observe(this@DetailPostActivity){response->
+            when(response){
+                is ResponseState.Loading -> {
+                    isLoading(true)
+                }
+                is ResponseState.Success -> {
+                    binding.error.visibility = View.GONE
+                    binding.shareButton.setOnClickListener {
+                        val intent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(
+                                Intent.EXTRA_TEXT, """
+                                    ${response.data.post.title}
+
+                                    Baca Selengkapnya di : Ifishy
+                                """.trimIndent())
+                        }
+                        startActivity(Intent.createChooser(intent, "Bagikan menggunakan"))
+                    }
+                    isLoading(false)
+                    binding.apply {
+                        this.title.text = response.data.post.title
+                        this.author.text = response.data.post.username
+                        this.dateUpload.text = response.data.post.createdAt?.let { Date.format(it) }
+                        this.descriptionArticle.text = response.data.post.content
+                        Glide.with(this@DetailPostActivity)
+                            .load(response.data.post.imageUrl)
+                            .into(binding.image)
+                    }
+                }
+                is ResponseState.Error -> {
+                    isLoading(false)
+                    binding.postsContent.visibility = View.GONE
+                    binding.error.apply {
+                        this.visibility = View.VISIBLE
+                        this.text = response.message
                     }
                 }
             }
         }
 
-    }
-
-    private fun isBookmarked(token: String, id: Int, callback:((Boolean) -> Unit)?=null ) {
-        bookmarkViewModel.getAllBookmark(token)
         bookmarkViewModel.allBookmark.observe(this@DetailPostActivity) { response ->
             when (response) {
                 is ResponseState.Error -> {
                     binding.bookmarkButton.isEnabled = true
-                    callback?.let {
-                        it(false)
-                    }
+                    val callback = bookmarkCallback
+                    bookmarkCallback = null
+                    callback?.invoke(false)
                 }
                 is ResponseState.Loading -> {
                     binding.bookmarkButton.isEnabled = false
@@ -87,54 +106,84 @@ class DetailPostActivity : AppCompatActivity(), View.OnClickListener {
                         if (exist) R.drawable.bookmark_true else R.drawable.bookmark_false
                     )
 
+                    val callback = bookmarkCallback
+                    bookmarkCallback = null
                     callback?.invoke(exist)
                 }
             }
         }
+
+        bookmarkViewModel.setBookmark.observe(this@DetailPostActivity){event->
+            event.getContentIfNotHandled()?.let { response->
+                when(response){
+                    is ResponseState.Loading -> {
+                        binding.bookmarkButton.isEnabled = false
+                    }
+                    is ResponseState.Success -> {
+                        binding.bookmarkButton.isEnabled = true
+                        Toast.makeText(this@DetailPostActivity,
+                            getString(R.string.added_to_bookmark), Toast.LENGTH_SHORT).show()
+                    }
+                    is ResponseState.Error -> {
+                        binding.bookmarkButton.isEnabled = true
+                    }
+                }
+            }
+        }
+
+        bookmarkViewModel.deleteBookmark.observe(this@DetailPostActivity){event->
+            event.getContentIfNotHandled()?.let { response->
+                when(response){
+                    is ResponseState.Loading -> {
+                        binding.bookmarkButton.isEnabled = false
+                    }
+                    is ResponseState.Success -> {
+                        binding.bookmarkButton.isEnabled = true
+                        Toast.makeText(this@DetailPostActivity,
+                            getString(R.string.removed_from_bookmark), Toast.LENGTH_SHORT).show()
+                    }
+                    is ResponseState.Error -> {
+                        binding.bookmarkButton.isEnabled = true
+                    }
+                }
+            }
+        }
+
+        binding.bookmarkButton.setOnClickListener {
+            val currentToken = token ?: return@setOnClickListener
+            val currentId = id ?: return@setOnClickListener
+            bookmarkCallback = { isBookmark ->
+                if (isBookmark) {
+                    removeBookmark(currentToken, BookmarkRequest(currentId, "post"))
+                    binding.bookmarkButton.setImageResource(R.drawable.bookmark_false)
+                } else {
+                    setBookmark(currentToken, BookmarkRequest(currentId, "post"))
+                    binding.bookmarkButton.setImageResource(R.drawable.bookmark_true)
+                }
+            }
+            isBookmarked(currentToken)
+        }
+
+        preferencesViewModel.token.observe(this@DetailPostActivity) { token ->
+            this.token = token
+            id?.let { id ->
+                getDetail(token, id)
+                isBookmarked(token)
+            }
+        }
+
+    }
+
+    private fun isBookmarked(token: String) {
+        bookmarkViewModel.getAllBookmark(token)
     }
 
     private fun setBookmark(token:String,item: BookmarkRequest){
-        bookmarkViewModel.setBookmark(token,item).apply {
-            bookmarkViewModel.setBookmark.observe(this@DetailPostActivity){event->
-                event.getContentIfNotHandled()?.let { response->
-                    when(response){
-                        is ResponseState.Loading -> {
-                            binding.bookmarkButton.isEnabled = false
-                        }
-                        is ResponseState.Success -> {
-                            binding.bookmarkButton.isEnabled = true
-                            Toast.makeText(this@DetailPostActivity,
-                                getString(R.string.added_to_bookmark), Toast.LENGTH_SHORT).show()
-                        }
-                        is ResponseState.Error -> {
-                            binding.bookmarkButton.isEnabled = true
-                        }
-                    }
-                }
-            }
-        }
+        bookmarkViewModel.setBookmark(token,item)
     }
 
     private fun removeBookmark(token:String,item: BookmarkRequest){
-        bookmarkViewModel.deleteBookmark(token,item).apply {
-            bookmarkViewModel.deleteBookmark.observe(this@DetailPostActivity){event->
-                event.getContentIfNotHandled()?.let { response->
-                    when(response){
-                        is ResponseState.Loading -> {
-                            binding.bookmarkButton.isEnabled = false
-                        }
-                        is ResponseState.Success -> {
-                            binding.bookmarkButton.isEnabled = true
-                            Toast.makeText(this@DetailPostActivity,
-                                getString(R.string.removed_from_bookmark), Toast.LENGTH_SHORT).show()
-                        }
-                        is ResponseState.Error -> {
-                            binding.bookmarkButton.isEnabled = true
-                        }
-                    }
-                }
-            }
-        }
+        bookmarkViewModel.deleteBookmark(token,item)
     }
 
     private fun isLoading(loading:Boolean){
@@ -153,47 +202,7 @@ class DetailPostActivity : AppCompatActivity(), View.OnClickListener {
     }
 
     private fun getDetail(token:String, id:Int){
-        communityViewModel.getPostById(token,id).apply {
-            communityViewModel.postById.observe(this@DetailPostActivity){response->
-                when(response){
-                    is ResponseState.Loading -> {
-                        isLoading(true)
-                    }
-                    is ResponseState.Success -> {
-                        binding.shareButton.setOnClickListener {
-                            val intent = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(
-                                    Intent.EXTRA_TEXT, """
-                                        ${response.data.post.title}
-                                        
-                                        Baca Selengkapnya di : Ifishy
-                                    """.trimIndent())
-                            }
-                            startActivity(Intent.createChooser(intent, "Bagikan menggunakan"))
-                        }
-                        isLoading(false)
-                        binding.apply {
-                            this.title.text = response.data.post.title
-                            this.author.text = response.data.post.username
-                            this.dateUpload.text = response.data.post.createdAt?.let { Date.format(it) }
-                            this.descriptionArticle.text = response.data.post.content
-                            Glide.with(this@DetailPostActivity)
-                                .load(response.data.post.imageUrl)
-                                .into(binding.image)
-                        }
-                    }
-                    is ResponseState.Error -> {
-                        isLoading(false)
-                        binding.postsContent.visibility = View.GONE
-                        binding.error.apply {
-                            this.visibility = View.VISIBLE
-                            this.text = response.message
-                        }
-                    }
-                }
-            }
-        }
+        communityViewModel.getPostById(token,id)
     }
 
     companion object{

@@ -28,6 +28,11 @@ class ProfileFragment : Fragment() {
 
     private val preferenceViewModel: PreferenceViewModel by viewModels()
     private val profileViewModel: ProfileViewModel by viewModels()
+    private var token: String = ""
+    private var email: String = ""
+    private var username: String = ""
+    private var isUsernameLoaded: Boolean = false
+    private var tabLayoutMediator: TabLayoutMediator? = null
 
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?,
@@ -40,6 +45,11 @@ class ProfileFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
+        token = ""
+        email = ""
+        username = ""
+        isUsernameLoaded = false
+
         binding.settings.setOnClickListener {
             startActivity(Intent(requireActivity(),SettingActivity::class.java))
         }
@@ -48,20 +58,61 @@ class ProfileFragment : Fragment() {
             startActivity(Intent(requireActivity(),BookmarkActivity::class.java))
         }
 
-        preferenceViewModel.token.observe(viewLifecycleOwner){token->
-            preferenceViewModel.email.observe(viewLifecycleOwner){email->
-                getProfile(email,token){ username->
-                    binding.content.adapter = ProfilePagerAdapter(this,email,username)
-                    TabLayoutMediator(binding.selector, binding.content) { tab, position ->
-                        tab.text = when (position) {
-                            0 -> "Pribadi"
-                            1 -> "Postingan"
-                            else -> null
-                        }
-                    }.attach()
+        preferenceViewModel.email.observe(viewLifecycleOwner) { value ->
+            email = value.orEmpty()
+            setupPagerIfReady()
+            loadProfileIfReady()
+        }
+
+        preferenceViewModel.token.observe(viewLifecycleOwner) { value ->
+            token = value.orEmpty()
+            loadProfileIfReady()
+        }
+
+        profileViewModel.profile.observe(viewLifecycleOwner) { response ->
+            when (response) {
+                is ResponseState.Loading -> {
+                    isLoading(true)
+                }
+                is ResponseState.Success -> {
+                    isLoading(false)
+                    val profile = response.data.profile
+                    binding.username.text = profile?.username
+                    profile?.username?.let {
+                        username = it
+                        isUsernameLoaded = true
+                        setupPagerIfReady()
+                    }
+                    Glide.with(requireContext())
+                        .load(profile?.profilePhoto)
+                        .placeholder(ContextCompat.getDrawable(requireContext(), R.drawable.user_placeholder))
+                        .error(ContextCompat.getDrawable(requireContext(), R.drawable.user_placeholder))
+                        .into(binding.pp)
+                }
+                is ResponseState.Error -> {
+                    isLoading(false)
                 }
             }
         }
+    }
+
+    private fun loadProfileIfReady() {
+        if (token.isNotEmpty() && email.isNotEmpty()) {
+            getProfile(email, token)
+        }
+    }
+
+    private fun setupPagerIfReady() {
+        if (binding.content.adapter != null) return
+        if (email.isEmpty() || !isUsernameLoaded) return
+        binding.content.adapter = ProfilePagerAdapter(this, email, username)
+        tabLayoutMediator = TabLayoutMediator(binding.selector, binding.content) { tab, position ->
+            tab.text = when (position) {
+                0 -> "Pribadi"
+                1 -> "Postingan"
+                else -> null
+            }
+        }.also { it.attach() }
     }
 
     private fun isLoading(loading:Boolean){
@@ -80,34 +131,14 @@ class ProfileFragment : Fragment() {
         }
     }
 
-    private fun getProfile(email:String,token:String,callback:((String) -> Unit)?=null){
-        profileViewModel.getProfile(token,email).apply {
-            profileViewModel.profile.observe(viewLifecycleOwner){response->
-                when(response){
-                    is ResponseState.Loading -> {
-                        isLoading(true)
-                    }
-                    is ResponseState.Success -> {
-                        isLoading(false)
-                        binding.username.text = response.data.profile?.username
-                        response.data.profile?.username?.let { callback?.invoke(it) }
-                        Glide.with(requireContext())
-                            .load(response.data.profile?.profilePhoto)
-                            .placeholder(ContextCompat.getDrawable(requireContext(), R.drawable.user_placeholder))
-                            .error(ContextCompat.getDrawable(requireContext(), R.drawable.user_placeholder))
-                            .into(binding.pp)
-                    }
-                    is ResponseState.Error -> {
-                        isLoading(false)
-                    }
-                }
-            }
-        }
+    private fun getProfile(email:String,token:String){
+        profileViewModel.getProfile(token,email)
     }
 
-    override fun onDestroy() {
-        super.onDestroy()
-
+    override fun onDestroyView() {
+        super.onDestroyView()
+        tabLayoutMediator?.detach()
+        tabLayoutMediator = null
         _binding = null
     }
 

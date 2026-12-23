@@ -25,7 +25,8 @@ class ArticleHorizontalAdapter(private val articles: List<DataItem>): RecyclerVi
         fun bind(item: DataItem,context: Context){
             binding.author.text = item.author
             binding.title.text = item.title
-            binding.datePublished.text = Date.format(item.publishedAt!!)
+            binding.datePublished.text =
+                item.publishedAt?.let { date -> Date.format(date) } ?: ""
             Glide.with(context)
                 .load(item.coverImage)
                 .placeholder(ColorDrawable(ContextCompat.getColor(context, R.color.shimmer)))
@@ -48,7 +49,7 @@ class ArticleHorizontalAdapter(private val articles: List<DataItem>): RecyclerVi
         holder.itemView.setOnClickListener{ article.id?.let { it1 -> onItemClicked.toDetail(it1) } }
     }
 
-    override fun getItemCount(): Int = 6
+    override fun getItemCount(): Int = articles.size
 
     interface OnClickArticle{
         fun toDetail(id:Int)

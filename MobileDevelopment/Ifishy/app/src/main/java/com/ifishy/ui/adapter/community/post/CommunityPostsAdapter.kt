@@ -46,10 +46,11 @@ class CommunityPostsAdapter : RecyclerView.Adapter<CommunityPostsAdapter.ViewHol
             }
             binding.date.text = item.createdAt?.let { Date.format(it) }
             binding.user.text = item.username
-            binding.commentsCount.text = item.comments?.size.toString()
+            binding.commentsCount.text = (item.comments?.size ?: 0).toString()
             binding.title.text = item.title
-            binding.shareCount.text = item.shareCount.toString()
-            binding.voteCount.text = item.voteCount.toString()
+            binding.shareCount.text = (item.shareCount ?: 0).toString()
+            val voteCount = item.voteCount ?: 0
+            binding.voteCount.text = voteCount.toString()
             binding.upvote.setImageDrawable(
                 if (item.voteStatus == "upvote") ContextCompat.getDrawable(
                     context,
@@ -95,20 +96,20 @@ class CommunityPostsAdapter : RecyclerView.Adapter<CommunityPostsAdapter.ViewHol
                     binding.downvote.setOnClickListener { setDownvoteAction() }
                 }
 
-                null -> {
+                else -> {
                     binding.upvote.setOnClickListener {
-                        if (binding.voteCount.text.toString().toInt() == item.voteCount?.plus(1)){
+                        if (binding.voteCount.text.toString().toIntOrNull() == voteCount + 1){
                             setUpvoteAction()
                         }else{
-                            binding.voteCount.text = item.voteCount?.plus(1).toString()
+                            binding.voteCount.text = (voteCount + 1).toString()
                             setUpvoteAction()
                         }
                     }
                     binding.downvote.setOnClickListener {
-                        if (binding.voteCount.text.toString().toInt() == item.voteCount?.plus(1)){
+                        if (binding.voteCount.text.toString().toIntOrNull() == voteCount + 1){
                             setDownvoteAction()
                         }else{
-                            binding.voteCount.text = item.voteCount?.plus(1).toString()
+                            binding.voteCount.text = (voteCount + 1).toString()
                             setDownvoteAction()
                         }
                     }

@@ -8,6 +8,7 @@ import android.util.Patterns
 import android.view.View
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
 import com.ifishy.R
 import com.ifishy.data.model.auth.request.LoginRequest
 import com.ifishy.data.preference.PreferenceViewModel
@@ -18,6 +19,7 @@ import com.ifishy.ui.viewmodel.auth.AuthViewModel
 import com.ifishy.utils.Dialog
 import com.ifishy.utils.ResponseState
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 class LoginActivity : AppCompatActivity(), View.OnClickListener {
@@ -87,11 +89,11 @@ class LoginActivity : AppCompatActivity(), View.OnClickListener {
                         isLoading(false)
                         val token = response.data.authToken
                         if (!token.isNullOrBlank()) {
-                            preferencesViewModel.saveToken(
-                                token,
-                                binding.email.text.toString().trim()
-                            )
-                            goTo(MainActivity::class.java)
+                            val email = binding.email.text.toString().trim()
+                            lifecycleScope.launch {
+                                preferencesViewModel.saveToken(token, email)
+                                goTo(MainActivity::class.java)
+                            }
                         } else {
                             Dialog.messageDialog(
                                 supportFragmentManager,

@@ -12,6 +12,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.ifishy.BuildConfig
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 
@@ -40,19 +41,19 @@ class UserPreferences @Inject constructor(private val context: Application) {
     fun readToken(): Flow<String> {
         return context.dataStore.data.map { token->
             token[TOKEN] ?: ""
-        }
+        }.distinctUntilChanged()
     }
 
     fun getUserEmail(): Flow<String>{
         return context.dataStore.data.map { email->
             email[EMAIL] ?: ""
-        }
+        }.distinctUntilChanged()
     }
 
     fun alreadyLogin(): Flow<Boolean>{
         return context.dataStore.data.map { isAlreadyLogin->
             isAlreadyLogin[ALREADY_LOGIN] ?: false
-        }
+        }.distinctUntilChanged()
     }
 
     suspend fun saveTheme(isDark: Boolean) {
@@ -71,6 +72,6 @@ class UserPreferences @Inject constructor(private val context: Application) {
     fun getTheme(): Flow<Boolean?> {
         return context.dataStore.data.map { preferences ->
             preferences[THEME_DARK]
-        }
+        }.distinctUntilChanged()
     }
 }

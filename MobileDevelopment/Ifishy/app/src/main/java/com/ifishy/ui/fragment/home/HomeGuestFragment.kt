@@ -48,19 +48,86 @@ class HomeGuestFragment : Fragment() {
 
         val snapHelper = LinearSnapHelper()
         snapHelper.attachToRecyclerView(binding.articleHorizontal)
+        attachArticleScrollListener()
+
+        articleViewModel.article.observe(viewLifecycleOwner) { response ->
+            when (response) {
+                is ResponseState.Loading -> {
+                    isLoading(true)
+                }
+                is ResponseState.Success -> {
+                    response.data.data?.let {
+                        isLoading(false)
+                        val horizontalAdapter = ArticleHorizontalAdapter(it)
+                        val verticalAdapter = ArticleVerticalAdapter(it.shuffled(), 4)
+
+                        binding.articleHorizontal.adapter = horizontalAdapter
+                        binding.verticalArticle.adapter = verticalAdapter
+
+                        binding.verticalArticle.layoutManager =
+                            LinearLayoutManager(requireActivity())
+                        binding.articleHorizontal.layoutManager = LinearLayoutManager(
+                            requireActivity(),
+                            LinearLayoutManager.HORIZONTAL,
+                            false
+                        )
+
+                        val horizontalList = binding.articleHorizontal
+                        horizontalList.post {
+                            if ((horizontalList.adapter?.itemCount ?: 0) > 2) {
+                                horizontalList.smoothScrollToPosition(2)
+                            }
+                        }
+
+                        verticalAdapter.onItemClicked(object :
+                            ArticleVerticalAdapter.OnClickArticlesVertical {
+                            override fun toDetail(id: Int) {
+                                val intent = Intent(
+                                    requireContext(),
+                                    DetailArticleActivity::class.java
+                                ).apply {
+                                    putExtra(DetailArticleActivity.ID, id)
+                                }
+                                startActivity(intent)
+                            }
+
+                        })
+                        horizontalAdapter.onItemClicked(object :
+                            ArticleHorizontalAdapter.OnClickArticle {
+                            override fun toDetail(id: Int) {
+                                val intent = Intent(
+                                    requireContext(),
+                                    DetailArticleActivity::class.java
+                                ).apply {
+                                    putExtra(DetailArticleActivity.ID, id)
+                                }
+                                startActivity(intent)
+                            }
+
+                        })
+                    }
+                }
+                is ResponseState.Error -> {
+                    isLoading(false)
+                    binding.error.visibility = View.VISIBLE
+                    binding.error.text = response.message
+                    binding.articleContent.visibility = View.GONE
+                }
+            }
+        }
+
+        getAllArticle()
 
         binding.see.setOnClickListener {
             gofull(false)
         }
 
-        getAllArticle()
-
         binding.scan.setOnClickListener {
-            startActivity(Intent(requireActivity(),ScanGuestActivity::class.java))
+            startActivity(Intent(requireActivity(), ScanGuestActivity::class.java))
         }
 
-        binding.searchviewhome.setOnFocusChangeListener{_,hasFocus->
-            if (hasFocus){
+        binding.searchviewhome.setOnFocusChangeListener { _, hasFocus ->
+            if (hasFocus) {
                 binding.searchviewhome.clearFocus()
                 gofull(true)
             }
@@ -68,9 +135,10 @@ class HomeGuestFragment : Fragment() {
 
     }
 
-    private fun gofull(search:Boolean){
-        startActivity(Intent(requireActivity(),ListArticleActivity::class.java)
-            .putExtra("Search",search)
+    private fun gofull(search: Boolean) {
+        startActivity(
+            Intent(requireActivity(), ListArticleActivity::class.java)
+                .putExtra("Search", search)
         )
     }
 
@@ -104,123 +172,61 @@ class HomeGuestFragment : Fragment() {
         }
     }
 
-    private fun getAllArticle() {
-        articleViewModel.getArticle().apply {
-            articleViewModel.article.observe(viewLifecycleOwner) { response ->
-                when (response) {
-                    is ResponseState.Loading -> {
-                        isLoading(true)
-                    }
-                    is ResponseState.Success -> {
-                        response.data.data?.let {
-                            isLoading(false)
-                            val horizontalAdapter = ArticleHorizontalAdapter(it)
-                            val verticalAdapter = ArticleVerticalAdapter(it.shuffled(),4)
+    private fun attachArticleScrollListener() {
+        binding.articleHorizontal.addOnScrollListener(object :
+            RecyclerView.OnScrollListener() {
+            override fun onScrollStateChanged(
+                recyclerView: RecyclerView,
+                newState: Int
+            ) {
+                super.onScrollStateChanged(recyclerView, newState)
 
-                            binding.articleHorizontal.adapter = horizontalAdapter
-                            binding.verticalArticle.adapter = verticalAdapter
+                val layoutManager =
+                    recyclerView.layoutManager as? LinearLayoutManager ?: return
+                val firstVisiblePosition =
+                    layoutManager.findFirstVisibleItemPosition()
+                val lastVisiblePosition =
+                    layoutManager.findLastVisibleItemPosition()
 
-                            binding.verticalArticle.layoutManager =
-                                LinearLayoutManager(requireActivity())
-                            binding.articleHorizontal.layoutManager = LinearLayoutManager(
-                                requireActivity(),
-                                LinearLayoutManager.HORIZONTAL,
-                                false
-                            )
+                for (position in firstVisiblePosition..lastVisiblePosition) {
+                    val view = layoutManager.findViewByPosition(position)
+                    val isSelected =
+                        position == layoutManager.findFirstCompletelyVisibleItemPosition()
 
-                            binding.articleHorizontal.post {
-                                binding.articleHorizontal.smoothScrollToPosition(2)
-                            }
-                            binding.articleHorizontal.addOnScrollListener(object :
-                                RecyclerView.OnScrollListener() {
-                                override fun onScrollStateChanged(
-                                    recyclerView: RecyclerView,
-                                    newState: Int
-                                ) {
-                                    super.onScrollStateChanged(recyclerView, newState)
+                    view?.let { v ->
+                        val scale = if (isSelected) 1f else 0.9f
 
-                                    val layoutManager =
-                                        recyclerView.layoutManager as LinearLayoutManager
-                                    val firstVisiblePosition =
-                                        layoutManager.findFirstVisibleItemPosition()
-                                    val lastVisiblePosition =
-                                        layoutManager.findLastVisibleItemPosition()
-
-                                    for (position in firstVisiblePosition..lastVisiblePosition) {
-                                        val view = layoutManager.findViewByPosition(position)
-                                        val isSelected =
-                                            position == layoutManager.findFirstCompletelyVisibleItemPosition()
-
-                                        view?.let { v->
-                                            val scale = if (isSelected) 1f else 0.9f
-
-                                            if (isSelected) {
-                                                v.animate()
-                                                    .scaleX(scale)
-                                                    .scaleY(scale)
-                                                    .setDuration(400)
-                                                    .setInterpolator(
-                                                        AccelerateDecelerateInterpolator()
-                                                    )
-                                                    .start()
-                                            } else {
-                                                v.animate()
-                                                    .scaleX(scale)
-                                                    .scaleY(scale)
-                                                    .setDuration(400)
-                                                    .setInterpolator(
-                                                        AccelerateDecelerateInterpolator()
-                                                    )
-                                                    .start()
-                                            }
-                                        }
-                                    }
-                                }
-                            })
-
-                            verticalAdapter.onItemClicked(object :
-                                ArticleVerticalAdapter.OnClickArticlesVertical {
-                                override fun toDetail(id: Int) {
-                                    val intent = Intent(
-                                        requireContext(),
-                                        DetailArticleActivity::class.java
-                                    ).apply {
-                                        putExtra(DetailArticleActivity.ID, id)
-                                    }
-                                    startActivity(intent)
-                                }
-
-                            })
-                            horizontalAdapter.onItemClicked(object :
-                                ArticleHorizontalAdapter.OnClickArticle {
-                                override fun toDetail(id: Int) {
-                                    val intent = Intent(
-                                        requireContext(),
-                                        DetailArticleActivity::class.java
-                                    ).apply {
-                                        putExtra(DetailArticleActivity.ID, id)
-                                    }
-                                    startActivity(intent)
-                                }
-
-                            })
+                        if (isSelected) {
+                            v.animate()
+                                .scaleX(scale)
+                                .scaleY(scale)
+                                .setDuration(400)
+                                .setInterpolator(
+                                    AccelerateDecelerateInterpolator()
+                                )
+                                .start()
+                        } else {
+                            v.animate()
+                                .scaleX(scale)
+                                .scaleY(scale)
+                                .setDuration(400)
+                                .setInterpolator(
+                                    AccelerateDecelerateInterpolator()
+                                )
+                                .start()
                         }
-
-                    }
-
-                    is ResponseState.Error -> {
-                        isLoading(false)
-                        binding.error.visibility = View.VISIBLE
-                        binding.error.text = response.message
-                        binding.articleContent.visibility = View.GONE
                     }
                 }
             }
-        }
+        })
     }
 
-    override fun onDestroy() {
-        super.onDestroy()
+    private fun getAllArticle() {
+        articleViewModel.getArticle()
+    }
+
+    override fun onDestroyView() {
+        super.onDestroyView()
         _binding = null
     }
 

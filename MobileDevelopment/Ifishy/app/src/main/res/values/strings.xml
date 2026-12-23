@@ -21,6 +21,7 @@
     <string name="email">Email</string>
     <string name="password">Password</string>
     <string name="confirm_password">Konfirmasi Password</string>
+    <string name="password_tidak_cocok">Konfirmasi password tidak cocok</string>
     <string name="sign_up">Daftar</string>
     <string name="don_t_have_an_account_register">TIdak punya akun? <b>Daftar</b></string>
     <string name="tools_title">18 of The Most Common Fish Diseases</string>

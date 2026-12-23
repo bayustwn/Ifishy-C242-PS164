@@ -29,6 +29,8 @@ class BookmarkPostFragment : Fragment() {
     private val communityViewModel: CommunityViewModel by viewModels()
     private val preferenceViewModel: PreferenceViewModel by viewModels()
     private val adapter by lazy { CommunityPostsBookmarkAdapter() }
+    private var activeToken: String? = null
+    private var bookmarkPostIds: List<Int> = emptyList()
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -42,7 +44,79 @@ class BookmarkPostFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
+        bookmarkPostIds = emptyList()
+        activeToken = null
+        binding.rvPost.adapter = adapter
+        binding.rvPost.layoutManager = LinearLayoutManager(requireActivity())
+        adapter.onItemClicked(object : CommunityPostsBookmarkAdapter.OnClick {
+            override fun getDetail(id: Int?) {
+                val postId = id ?: return
+                startActivity(
+                    Intent(requireContext(), DetailPostActivity::class.java)
+                        .putExtra(DetailPostActivity.POST_ID, postId)
+                )
+            }
+        })
+
+        bookmarkViewModel.allBookmark.observe(viewLifecycleOwner){response->
+            if (activeToken == null) return@observe
+            when(response){
+                is ResponseState.Loading -> {
+                    isLoading(true)
+                }
+                is ResponseState.Success -> {
+                    bookmarkPostIds = response.data.bookmarks.orEmpty()
+                        .filter { it.type == "post" }
+                        .mapNotNull { it.itemId }
+                    activeToken?.let { communityViewModel.getAllPosts(it) }
+                }
+                is ResponseState.Error -> {
+                    isLoading(false)
+                    binding.rvPost.visibility = View.GONE
+                    binding.error.apply {
+                        this.text = response.message
+                        this.visibility = View.VISIBLE
+                    }
+                }
+            }
+        }
+
+        communityViewModel.posts.observe(viewLifecycleOwner){response->
+            if (activeToken == null) return@observe
+            when(response){
+                is ResponseState.Loading -> {}
+                is ResponseState.Success -> {
+                    val filtered = response.data.posts.orEmpty()
+                        .filter { it.id in bookmarkPostIds }
+                    bookmarkViewModel.listPost.clear()
+                    if (filtered.isEmpty()){
+                        isLoading(false)
+                        adapter.submitData(emptyList())
+                        binding.rvPost.visibility = View.GONE
+                        binding.error.apply {
+                            this.text = ContextCompat.getString(requireContext(),R.string.no_bookmark_yet)
+                            this.visibility = View.VISIBLE
+                        }
+                    }else{
+                        bookmarkViewModel.listPost.addAll(filtered)
+                        isLoading(false)
+                        adapter.submitData(bookmarkViewModel.listPost.toList())
+                    }
+                }
+                is ResponseState.Error -> {
+                    isLoading(false)
+                    binding.rvPost.visibility = View.GONE
+                    binding.error.apply {
+                        this.text = response.message
+                        this.visibility = View.VISIBLE
+                    }
+                }
+            }
+        }
+
         preferenceViewModel.token.observe(viewLifecycleOwner){token->
+            activeToken = token
+            bookmarkViewModel.listPost.clear()
             getAllPostBookmark(token)
         }
 
@@ -67,77 +141,11 @@ class BookmarkPostFragment : Fragment() {
     }
 
     private fun getAllPostBookmark(token:String){
-        bookmarkViewModel.listPost.clear()
-        bookmarkViewModel.getAllBookmark(token).apply {
-            bookmarkViewModel.allBookmark.observe(viewLifecycleOwner){response->
-                when(response){
-                    is ResponseState.Loading -> {
-                        isLoading(true)
-                    }
-                    is ResponseState.Success -> {
-                        response.data.bookmarks?.filter { it.type == "post" }.let { article ->
-                            val listId: MutableList<Int> = mutableListOf()
-                            article?.forEach { item->
-                                item.itemId?.let { listId.add(it) }
-                            }
-
-                            communityViewModel.getAllPosts(token).apply {
-                                communityViewModel.posts.observe(viewLifecycleOwner){ posts->
-                                    when(posts){
-                                        is ResponseState.Loading -> {}
-                                        is ResponseState.Success -> {
-                                            val filtered = posts.data.posts?.filter { it.id in listId }
-                                            if (filtered?.isEmpty() == true){
-                                                isLoading(false)
-                                                binding.error.apply {
-                                                    this.text = ContextCompat.getString(requireContext(),R.string.no_bookmark_yet)
-                                                    this.visibility = View.VISIBLE
-                                                }
-                                            }else{
-                                                filtered?.forEach { item->
-                                                    bookmarkViewModel.listPost.add(item)
-                                                }
-                                                isLoading(false)
-                                                adapter.submitData(bookmarkViewModel.listPost)
-                                                adapter.onItemClicked(object : CommunityPostsBookmarkAdapter.OnClick{
-                                                    override fun getDetail(id: Int?) {
-                                                        startActivity(Intent(requireContext(),DetailPostActivity::class.java)
-                                                            .putExtra(DetailPostActivity.POST_ID,id)
-                                                        )
-                                                    }
-
-                                                })
-                                                binding.rvPost.adapter = adapter
-                                                binding.rvPost.layoutManager = LinearLayoutManager(requireActivity())
-
-                                            }
-                                        }
-                                        is ResponseState.Error -> {
-                                            isLoading(false)
-                                            binding.error.apply {
-                                                this.text = ContextCompat.getString(requireContext(),R.string.no_bookmark_yet)
-                                                this.visibility = View.VISIBLE
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    is ResponseState.Error -> {
-                        isLoading(false)
-                        binding.error.apply {
-                            this.text = response.message
-                            this.visibility = View.VISIBLE
-                        }
-                    }
-                }
-            }
-        }
+        bookmarkViewModel.getAllBookmark(token)
     }
 
-    override fun onDestroy() {
-        super.onDestroy()
+    override fun onDestroyView() {
+        super.onDestroyView()
         _binding = null
     }
 }

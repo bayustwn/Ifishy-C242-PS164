@@ -32,6 +32,7 @@ class CommunityFragment : Fragment() {
     private var listCommunity: List<PostsItem>? = null
     private val adapter by lazy { CommunityPostsAdapter() }
     private var searchValue: String? = null
+    private var token: String? = null
 
     override fun onCreateView(
         inflater: LayoutInflater, container: ViewGroup?,
@@ -44,7 +45,86 @@ class CommunityFragment : Fragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
+        token = null
+        binding.community.apply {
+            adapter = this@CommunityFragment.adapter
+            layoutManager = LinearLayoutManager(requireActivity())
+        }
+        adapter.onItemClicked(object : CommunityPostsAdapter.OnClick {
+            override fun getDetail(id: Int?) {
+                val postId = id ?: return
+                startActivity(
+                    Intent(requireActivity(), DetailPostActivity::class.java)
+                        .putExtra(DetailPostActivity.POST_ID, postId)
+                )
+            }
+
+            override fun upVote(id: Int?) {
+                val postId = id ?: return
+                this@CommunityFragment.token?.let { upVote(it, postId) }
+            }
+
+            override fun downVote(id: Int?) {
+                val postId = id ?: return
+                this@CommunityFragment.token?.let { downVote(it, postId) }
+            }
+        })
+
+        communityViewModel.posts.observe(viewLifecycleOwner) { response ->
+            when (response) {
+                is ResponseState.Loading -> {
+                    isLoading(true)
+                }
+
+                is ResponseState.Success -> {
+                    isLoading(false)
+                    if (response.data.posts?.isEmpty() == true) {
+                        binding.community.visibility = View.GONE
+                        binding.error.apply {
+                            this.visibility = View.VISIBLE
+                            this.text =
+                                ContextCompat.getString(requireActivity(), R.string.no_post)
+                        }
+                    } else {
+                        binding.community.visibility = View.VISIBLE
+                        binding.error.apply {
+                            this.visibility = View.GONE
+                            this.text = ""
+                        }
+                        response.data.posts?.let {
+                            adapter.submitData(it)
+                            listCommunity = it
+                        }
+                    }
+
+                }
+
+
+                is ResponseState.Error -> {
+                    isLoading(false)
+                    binding.community.visibility = View.GONE
+                    binding.error.apply {
+                        this.text = response.message
+                        this.visibility = View.VISIBLE
+                    }
+                }
+            }
+        }
+
+        communityViewModel.addUpvote.observe(viewLifecycleOwner) { event ->
+            if (event.getContentIfNotHandled() is ResponseState.Success) {
+                token?.let { getALlPosts(it) }
+            }
+        }
+
+        communityViewModel.addDownVote.observe(viewLifecycleOwner) { event ->
+            if (event.getContentIfNotHandled() is ResponseState.Success) {
+                token?.let { getALlPosts(it) }
+            }
+        }
+
         preferencesViewModel.token.observe(viewLifecycleOwner) { token ->
+            this.token = token
             getALlPosts(token)
         }
 
@@ -93,88 +173,19 @@ class CommunityFragment : Fragment() {
     }
 
     private fun getALlPosts(token: String) {
-        communityViewModel.getAllPosts(token).apply {
-            communityViewModel.posts.observe(viewLifecycleOwner) { response ->
-                when (response) {
-                    is ResponseState.Loading -> {
-                        isLoading(true)
-                    }
-
-                    is ResponseState.Success -> {
-                        isLoading(false)
-                        if (response.data.posts?.isEmpty() == true) {
-                            binding.community.visibility = View.GONE
-                            binding.error.apply {
-                                this.visibility = View.VISIBLE
-                                this.text =
-                                    ContextCompat.getString(requireActivity(), R.string.no_post)
-                            }
-                        } else {
-                            binding.community.visibility = View.VISIBLE
-                            binding.error.apply {
-                                this.visibility = View.GONE
-                                this.text = ""
-                            }
-                            adapter.apply {
-                                response.data.posts?.let { this.submitData(it) }
-                                this.onItemClicked(object : CommunityPostsAdapter.OnClick {
-                                    override fun getDetail(id: Int?) {
-                                        startActivity(
-                                            Intent(
-                                                requireActivity(),
-                                                DetailPostActivity::class.java
-                                            )
-                                                .putExtra(DetailPostActivity.POST_ID, id)
-                                        )
-                                    }
-
-                                    override fun upVote(id: Int?) = upVote(token, id!!)
-                                    override fun downVote(id: Int?) = downVote(token, id!!)
-                                })
-                            }
-                            binding.community.apply {
-                                this.adapter = this@CommunityFragment.adapter
-                                this.layoutManager = LinearLayoutManager(requireActivity())
-                            }
-                            response.data.posts?.let {
-                                listCommunity = it
-                            }
-                        }
-
-                    }
-
-
-                    is ResponseState.Error -> {
-                        isLoading(false)
-                        binding.community.visibility = View.GONE
-                        binding.error.apply {
-                            this.text = response.message
-                            this.visibility = View.VISIBLE
-                        }
-                    }
-                }
-            }
-        }
+        communityViewModel.getAllPosts(token)
     }
 
     private fun upVote(token: String, id: Int) {
-        communityViewModel.addUpvote(token, id).apply {
-            communityViewModel.addUpvote.observe(viewLifecycleOwner) { event ->
-                event.getContentIfNotHandled()
-            }
-        }
+        communityViewModel.addUpvote(token, id)
     }
 
     private fun downVote(token: String, id: Int) {
-        communityViewModel.addDownVote(token, id).apply {
-            communityViewModel.addDownVote.observe(viewLifecycleOwner) { event ->
-                event.getContentIfNotHandled()
-            }
-        }
+        communityViewModel.addDownVote(token, id)
     }
 
-    override fun onDestroy() {
-        super.onDestroy()
+    override fun onDestroyView() {
+        super.onDestroyView()
         _binding = null
     }
 }

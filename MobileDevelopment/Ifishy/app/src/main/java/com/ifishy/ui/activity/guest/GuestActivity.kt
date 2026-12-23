@@ -23,8 +23,10 @@ class GuestActivity : AppCompatActivity() {
         binding =ActivityGuestBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        supportFragmentManager.commit {
-           add(R.id.fragment_container,HomeGuestFragment())
+        if (savedInstanceState == null) {
+            supportFragmentManager.commit {
+                add(R.id.fragment_container, HomeGuestFragment())
+            }
         }
 
     }

@@ -38,13 +38,15 @@ class ScanResultDialog : DialogFragment() {
 
         isCancelable = false
 
-        binding.image.setImageURI(Uri.parse(arguments?.getString("image_uri")))
+        arguments?.getString("image_uri")
+            ?.takeIf { it.isNotBlank() }
+            ?.let { binding.image.setImageURI(Uri.parse(it)) }
 
     }
 
 
-    override fun onDestroy() {
-        super.onDestroy()
+    override fun onDestroyView() {
+        super.onDestroyView()
         _binding = null
     }
 

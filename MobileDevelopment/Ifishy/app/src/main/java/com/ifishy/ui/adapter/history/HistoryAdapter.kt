@@ -24,11 +24,11 @@ class HistoryAdapter : RecyclerView.Adapter<HistoryAdapter.ViewHolder>() {
     }
 
     private val diffUtil = object : DiffUtil.ItemCallback<DataItem>() {
-        override fun areContentsTheSame(oldItem: DataItem, newItem: DataItem): Boolean {
+        override fun areItemsTheSame(oldItem: DataItem, newItem: DataItem): Boolean {
             return oldItem.id == newItem.id
         }
 
-        override fun areItemsTheSame(oldItem: DataItem, newItem: DataItem): Boolean {
+        override fun areContentsTheSame(oldItem: DataItem, newItem: DataItem): Boolean {
             return oldItem == newItem
         }
 
@@ -44,7 +44,7 @@ class HistoryAdapter : RecyclerView.Adapter<HistoryAdapter.ViewHolder>() {
         RecyclerView.ViewHolder(binding.root) {
         fun bind(item: DataItem, context: Context) {
             binding.disease.text = item.disease
-            binding.dateHistoryItem.text = Date.format(item.scanTimestamp!!)
+            binding.dateHistoryItem.text = item.scanTimestamp?.let { Date.format(it) } ?: ""
 
             Glide.with(context)
                 .load(item.fishImage)

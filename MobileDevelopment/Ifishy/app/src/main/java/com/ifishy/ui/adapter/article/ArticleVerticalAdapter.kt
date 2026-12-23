@@ -25,7 +25,8 @@ class ArticleVerticalAdapter(private var articles: List<DataItem>, private val s
         fun bind(item: DataItem,context: Context){
             binding.author.text = item.author
             binding.title.text = item.title
-            binding.date.text = Date.format(item.publishedAt!!)
+            binding.date.text =
+                item.publishedAt?.let { date -> Date.format(date) } ?: ""
             Glide.with(context)
                 .load(item.coverImage)
                 .placeholder(ColorDrawable(ContextCompat.getColor(context, R.color.shimmer)))
@@ -50,11 +51,12 @@ class ArticleVerticalAdapter(private var articles: List<DataItem>, private val s
     override fun onBindViewHolder(holder: ArticleVerticalAdapter.ViewHolder, position: Int) {
         val article = articles[position]
         holder.bind(article,holder.itemView.context)
-        holder.itemView.setOnClickListener { onItemClicked.toDetail(article.id!!)
-         }
+        holder.itemView.setOnClickListener {
+            article.id?.let { id -> onItemClicked.toDetail(id) }
+        }
     }
 
-    override fun getItemCount(): Int = size ?: articles.size
+    override fun getItemCount(): Int = minOf(size ?: articles.size, articles.size).coerceAtLeast(0)
 
     interface OnClickArticlesVertical{
         fun toDetail(id:Int)
