@@ -25,3 +25,16 @@ First time opening project will take quite long, please wait
 # Run the app
 Finally run the app, but make sure you have emulator or real device connected with android studio
 <img src="https://github.com/SandyAryadika/Ifishy-C242-PS164/blob/main/MobileDevelopment/run%20.jpg" />
+
+# Release Build
+Release builds enable R8 minification and resource shrinking. To sign the release APK:
+
+1. Copy `Ifishy/keystore.properties.example` to `Ifishy/keystore.properties`.
+2. Fill in the release keystore path, passwords, and alias. The file is gitignored, so never commit it or the keystore.
+3. Build from `MobileDevelopment/Ifishy`:
+
+```bash
+./gradlew assembleRelease
+```
+
+The APK is generated at `app/build/outputs/apk/release/app-release.apk`. Without `keystore.properties`, Gradle still builds an unsigned release APK.
