@@ -1,0 +1,5 @@
+# Dependencies for exporting and evaluating the offline TFLite model.
+# Use Python 3.11 or 3.12 (TensorFlow 2.17 does not support Python 3.13+).
+tensorflow-cpu==2.17.0
+pillow==10.0.1
+numpy==1.26.4

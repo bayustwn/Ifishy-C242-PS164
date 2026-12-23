@@ -1,149 +1,108 @@
-# Architecture Machine Learning
+# Ifishy Machine Learning — Offline TFLite
+
+Klasifikasi penyakit ikan Ifishy disiapkan untuk berjalan **offline di Android** menggunakan TensorFlow Lite.
+API inference terpisah (FastAPI / Cloud Run) sudah dihapus dari repo; model `.tflite` hasil export
+siap dibundel sebagai asset aplikasi saat integrasi Android dikerjakan.
+
+## Arsitektur
+
 <img src="https://github.com/SandyAryadika/Ifishy-C242-PS164/blob/main/MachineLearning/ifishy%20machine%20learning%20architecture.png">
 
-# Architecture Transfer Learning
 <img src="https://github.com/SandyAryadika/Ifishy-C242-PS164/blob/main/MachineLearning/ifishy%20transfer%20learning.png">
 
-# [Ifishy API Endpoints Documentation](https://docs.google.com/spreadsheets/d/1AnR8ifyktgZRyspRoGS_CgjIDOoaJQElb6PeBWj_5q8/edit?gid=1400970446#gid=1400970446)
-The `/predict` endpoint is designed to handle fish disease detection. Users can upload an image file, and the API processes the image to provide a prediction result, identifying the disease and its confidence level. This endpoint serves as the core of the application’s fish health analysis feature, leveraging machine learning for accurate predictions.
+## Model
 
-# Technology Stack
-IFISHY uses a modern and scalable technology stack for its development and deployment:
+- Arsitektur: transfer learning **DenseNet201** (`include_top=False`) + head Dense 512/256/128 + Dropout 0.4 + softmax 7 kelas.
+- Input: gambar RGB **224×224**, nilai piksel dinormalisasi `/255.0`.
+- Dataset: [Freshwater Fish Disease Aquaculture in South Asia](https://www.kaggle.com/datasets/subirbiswas19/freshwater-fish-disease-aquaculture-in-south-asia).
+- Notebook training: [`ifishy.ipynb`](ifishy.ipynb).
+- File `.h5` tidak disimpan di repo; link unduhan ada di [`model/readme.md`](model/readme.md).
 
-### Backend
-- FastAPI: A high-performance web framework for building APIs with Python, utilizing standard Python type hints.
-- Uvicorn: An ASGI server for Python, providing fast performance for serving FastAPI applications.
-- TensorFlow: Open-source machine learning library for building and deploying machine learning models for fish disease detection.
-- Pillow: Image processing library to handle image manipulation and format conversion.
-- NumPy: A powerful library for numerical computing in Python, used for handling large, multi-dimensional arrays.
-- python-multipart: A library to handle file uploads via `multipart/form-data` encoding.
-- Keras: A simple API for neural networks.
+Urutan output model mengikuti `flow_from_directory` (nama folder diurutkan *case-sensitive*):
 
-### Google Cloud Platform (GCP)
-- Cloud Run: Fully managed compute platform to deploy containerized applications, including backend APIs and prediction models.
-- Cloud Storage: Storage service to handle user-uploaded files, such as images and documents.
-- Artifact Registry: Service for storing and managing Docker images in Google Cloud.
+| Index | Folder dataset | Label aplikasi |
+|---:|---|---|
+| 0 | `Bacterial Red disease` | Penyakit Merah Bakteri |
+| 1 | `Bacterial diseases - Aeromoniasis` | Penyakit Bakteri - Aeromoniasis (Infeksi Aeromonas) |
+| 2 | `Bacterial gill disease` | Penyakit Insang Bakteri |
+| 3 | `Fungal diseases Saprolegniasis` | Penyakit Jamur - Saprolegniasis (Infeksi Kapang Air) |
+| 4 | `Healthy Fish` | Ikan Sehat |
+| 5 | `Parasitic diseases` | Penyakit Parasit |
+| 6 | `Viral diseases White tail disease` | Penyakit Virus - Penyakit Ekor Putih |
 
-# Deployment to Cloud Run via Docker and Artifact Registry
-Here are the steps to deploy the IFISHY application to Google Cloud Run using Docker and Artifact Registry.
+Label aplikasi di atas mengikuti urutan output model dan dipakai oleh classifier lokal Android
+saat integrasi dikerjakan. Metadata penyakit (penyebab, rekomendasi pengobatan, validasi)
+dipindahkan dari API lama ke aplikasi Android pada tahap integrasi tersebut.
 
-### Step 1: Prepare the Environment
-1. Install Dependencies
+## Export & evaluasi model
 
-   Run the following command to install all required libraries from `requirements.txt`:
-```
-   pip install -r requirements.txt
-```
+Gunakan Python **3.11** atau **3.12** (TensorFlow 2.17 belum mendukung Python 3.13+).
 
-### Step 2: Create a Docker Image
-1. Dockerfile
-
-   Create a `Dockerfile` in the root folder with the following configuration:
-```
-   FROM python:3.12-slim
-   WORKDIR /app
-   COPY requirements.txt /app/
-   RUN pip install --no-cache-dir -r requirements.txt
-   COPY . /app/
-   EXPOSE 8080
-   CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8080"]
+```bash
+cd MachineLearning
+python3.11 -m venv .venv
+.venv/bin/pip install -r requirements-export.txt
 ```
 
-2. Build the Docker Image
+1. Unduh `ifishy_disease_model.h5` ke `MachineLearning/model/` (lihat `model/readme.md`).
+2. Evaluasi model Keras atau TFLite pada split `Test` dataset:
 
-   Use Docker to build the image:
-```
-   docker build -t ifishy-api .
-```
-
-### Step 3: Push the Docker Image to Artifact Registry
-1. Tag the Docker Image
-
-   Tag the Docker image for Artifact Registry in Google Cloud:
-```
-   docker tag ifishy-api REGION-docker.pkg.dev/PROJECT-ID/REPOSITORY/ifishy-api
+```bash
+.venv/bin/python evaluate_model.py \
+  --model model/ifishy_disease_model.h5 \
+  --dataset /path/to/Freshwater\ Fish\ Disease\ Aquaculture\ in\ south\ asia
 ```
 
-2. Push the Docker Image
+3. Export ke TFLite dengan *dynamic range quantization* (ukuran paling kecil, default):
 
-   Push the tagged image to Artifact Registry:
-```
-   docker push REGION-docker.pkg.dev/PROJECT-ID/REPOSITORY/ifishy-api
-```
-
-### Step 4: Deploy the Image to Cloud Run
-1. Deploy the Container
-
-   Use the following command to deploy the Docker image to Cloud Run:
-```
-   gcloud run deploy ifishy-api --image REGION-docker.pkg.dev/PROJECT-ID/REPOSITORY/ifishy-api --platform managed --region asia-southeast2 --allow-unauthenticated
+```bash
+.venv/bin/python export_tflite.py \
+  --model model/ifishy_disease_model.h5 \
+  --output model/ifishy_disease_model.tflite \
+  --quantization dynamic
 ```
 
-2. After the deployment is complete, you will receive a Cloud Run URL which can be used to access the live application.
+   Varian lain yang tersedia: `--quantization fp16` dan `--quantization fp32` (tanpa kuantisasi).
 
-### Step 5: Monitor and Test
-1. Monitor Logs
-   Use Google Cloud Logging to monitor the logs and troubleshoot any errors.
+4. Evaluasi hasil TFLite dan bandingkan akurasinya dengan model Keras:
 
-# Running the IFISHY Application Locally and Using the URL
-
-### Step 1: Clone the Repository
-1. Clone the repository from GitHub:
-```
-git clone https://github.com/SandyAryadika/Ifishy-C242-PS164.git
-cd Ifishy-C242-PS164/MachineLearning
+```bash
+.venv/bin/python evaluate_model.py \
+  --model model/ifishy_disease_model.tflite \
+  --dataset /path/to/Freshwater\ Fish\ Disease\ Aquaculture\ in\ south\ asia
 ```
 
-### Step 2: Install Dependencies
-1. Run the following command to install the necessary dependencies listed in `requirements.txt`:
-```
-pip install -r requirements.txt
-```
+5. Saat integrasi Android dikerjakan, salin `model/ifishy_disease_model.tflite` ke
+   `MobileDevelopment/Ifishy/app/src/main/assets/ifishy_disease_model.tflite`.
+   File model tidak di-commit (lihat `.gitignore`).
 
-### Step 3: Build and Run the Application Locally Using Docker Desktop
-1. You can download Docker Desktop [here](https://docs.docker.com/get-started/get-docker/).
+## Rencana integrasi Android (belum diterapkan)
 
-2. Build the Docker Image
+- Model: `app/src/main/assets/ifishy_disease_model.tflite` (tidak dikompresi di APK).
+- Classifier lokal memakai TensorFlow Lite `Interpreter` dengan input `[1, 224, 224, 3]` float32.
+- Preprocessing: decode bitmap (menghormati EXIF orientation), resize 224×224, RGB `/255.0`.
+- Prediksi berjalan di luar main thread tanpa koneksi internet.
+- `ScanActivity` (login) dan `ScanGuestActivity` (tamu) langsung menampilkan hasil scan tanpa menunggu API;
+  sinkronisasi riwayat ke backend tetap dilakukan best-effort saat pengguna login dan online.
 
-   Run the following command to build the Docker image:
-```
-docker build -t ifishy-api .
-```
+## Hasil evaluasi
 
-3. Run the Docker Container
+Evaluasi pada split `Test` dataset (700 gambar, 100 per kelas, preprocessing RGB 224×224 `/255.0`):
 
-   Use Docker Desktop to run the container:
-```
-docker run -d -p 8080:8080 ifishy-api
-```
+| Model | Ukuran | Akurasi | Benar | Mean confidence |
+|---|---:|---:|---:|---:|
+| Keras `.h5` (FP32) | 223,05 MB | 97,43% | 682/700 | 99,48% |
+| TFLite FP32 | 73,52 MB | 97,43% | 682/700 | 99,48% |
+| TFLite FP16 | 36,90 MB | 97,43% | 682/700 | 99,48% |
+| TFLite dynamic-range int8 | **19,34 MB** | **97,43%** | **682/700** | 99,42% |
 
-4. Verify the Application: Access the application in your browser at `http://localhost:8080`.
+Varian `dynamic` dipilih karena akurasinya identik dengan model Keras dan ukurannya paling kecil
+(±19 MB) untuk dibundel di APK. Confusion matrix semua varian TFLite sama persis dengan model Keras;
+seluruh prediksi memiliki confidence ≥ 40%, sehingga tidak ada gambar test yang jatuh ke ambang
+"Ikan tidak terdeteksi". Urutan kelas terverifikasi konsisten dengan tabel di atas: 98/100 gambar
+`Bacterial Red disease` diprediksi benar ke index 0 dan 94/100 gambar `Bacterial gill disease`
+diprediksi benar ke index 2 (tidak ada label yang tertukar).
 
-### Step 4: Test the Local Application Using Postman
-1. You can download Postman [here](https://www.postman.com/downloads/).
-
-2. Ensure that the application is running without any errors. You can verify this by checking the logs or confirming that the Docker container is running correctly with the following command:
-```
-docker ps
-```
-
-3. Open Postman and test the API endpoints locally:
-   - Example: Test the `/predict` endpoint to check fish disease prediction functionality.
-   - Use the local URL: `http://localhost:8080/predict` for making requests.
-   - Tip: If the endpoint requires a file upload (like an image for prediction), ensure that you set the request type to `POST` and select the appropriate file in the request body.
-
-4. Check Logs in Docker Desktop:
-   - Open Docker Desktop and go to the "Containers/Apps" tab.
-   - Find your running container (`ifishy-api`) and click on it.
-   - You should see the logs of the running container displayed there. This is useful for troubleshooting any issues while the app is running locally.
-
-### Step 5: Access the Deployed Application on Cloud Run
-1. After successfully deploying your application to Google Cloud Run, you will be given a URL for your application.
-
-2. Access the live application via the Cloud Run URL. The URL should look something like:
-```
-Service URL: https://<your-app-id>-<random-id>.a.run.app
-```
-
-### Step 6: Monitor Logs
-1. Use **Google Cloud Logging** to monitor the logs and troubleshoot any issues during deployment or runtime.
+Laporan lengkap dapat dihasilkan ulang dengan `evaluate_model.py` (mencetak akurasi,
+per-class recall, dan confusion matrix). File `.tflite` hasil export ada di
+`model/ifishy_disease_model.tflite` secara lokal dan tidak di-commit ke Git.
