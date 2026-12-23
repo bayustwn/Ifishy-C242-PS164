@@ -25,6 +25,7 @@ import com.ifishy.data.preference.PreferenceViewModel
 import com.ifishy.databinding.ActivityEditProfileBinding
 import com.ifishy.ui.activity.auth.LoginActivity
 import com.ifishy.ui.activity.main.MainActivity
+import com.ifishy.ui.viewmodel.auth.AuthViewModel
 import com.ifishy.ui.viewmodel.profile.ProfileViewModel
 import com.ifishy.utils.Dialog
 import com.ifishy.utils.ImageProcessing
@@ -42,6 +43,7 @@ class EditProfileActivity : AppCompatActivity() {
     private lateinit var binding: ActivityEditProfileBinding
     private val profileViewModel: ProfileViewModel by viewModels()
     private val preferenceViewModel: PreferenceViewModel by viewModels()
+    private val authViewModel: AuthViewModel by viewModels()
     private var email: String? = null
     private var currentToken: String = ""
     private var profileRequested = false
@@ -241,6 +243,7 @@ class EditProfileActivity : AppCompatActivity() {
                         ) {
                             if (pendingEmail != email) {
                                 lifecycleScope.launch {
+                                    authViewModel.logout(currentToken)
                                     preferenceViewModel.clearSession()
                                     startActivity(
                                         Intent(this@EditProfileActivity, LoginActivity::class.java)

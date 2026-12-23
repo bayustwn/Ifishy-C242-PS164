@@ -16,8 +16,10 @@ import com.ifishy.data.preference.PreferenceViewModel
 import com.ifishy.databinding.ActivitySettingBinding
 import com.ifishy.ui.activity.auth.LoginActivity
 import com.ifishy.ui.activity.faq.FrequentlyAskMenu
+import com.ifishy.ui.viewmodel.auth.AuthViewModel
 import com.ifishy.utils.Dialog
 import com.ifishy.utils.Language
+import com.ifishy.utils.ResponseState
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
 
@@ -27,6 +29,8 @@ class SettingActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivitySettingBinding
     private val preferenceViewModel: PreferenceViewModel by viewModels()
+    private val authViewModel: AuthViewModel by viewModels()
+    private var currentToken: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -42,6 +46,10 @@ class SettingActivity : AppCompatActivity() {
             logout()
         }
 
+        binding.deleteAccount.setOnClickListener {
+            confirmDeleteAccount()
+        }
+
         binding.expandButton.setOnClickListener {
             val intent = Intent(this, FrequentlyAskMenu::class.java)
             startActivity(intent)
@@ -54,9 +62,35 @@ class SettingActivity : AppCompatActivity() {
 
 
 
+        preferenceViewModel.token.observe(this) { token ->
+            currentToken = token
+        }
+
         preferenceViewModel.theme.observe(this) { isDark ->
             if (isDark != null && binding.switchNight.isChecked != isDark) {
                 binding.switchNight.isChecked = isDark
+            }
+        }
+
+        authViewModel.deleteAccountResponse.observe(this) { event ->
+            event.getContentIfNotHandled()?.let { state ->
+                when (state) {
+                    is ResponseState.Loading -> binding.deleteAccount.isEnabled = false
+                    is ResponseState.Success -> {
+                        lifecycleScope.launch {
+                            preferenceViewModel.clearSession()
+                            navigateToLogin()
+                        }
+                    }
+                    is ResponseState.Error -> {
+                        binding.deleteAccount.isEnabled = true
+                        Dialog.messageDialog(
+                            supportFragmentManager,
+                            getString(R.string.delete_account_failed),
+                            state.message
+                        )
+                    }
+                }
             }
         }
 
@@ -79,15 +113,33 @@ class SettingActivity : AppCompatActivity() {
             supportFragmentManager, getString(R.string.are_you_sure),
             getString(R.string.want_to_logout)
         ) {
+            val token = currentToken
             lifecycleScope.launch {
+                if (token.isNotBlank()) {
+                    authViewModel.logout(token)
+                }
                 preferenceViewModel.clearSession()
-                startActivity(
-                    Intent(this@SettingActivity, LoginActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                )
-                finish()
+                navigateToLogin()
             }
         }
+    }
+
+    private fun confirmDeleteAccount() {
+        Dialog.confirmDialog(
+            supportFragmentManager,
+            getString(R.string.delete_account_confirm_title),
+            getString(R.string.delete_account_confirm_desc)
+        ) {
+            authViewModel.deleteAccount(currentToken)
+        }
+    }
+
+    private fun navigateToLogin() {
+        startActivity(
+            Intent(this, LoginActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        )
+        finish()
     }
 
 }

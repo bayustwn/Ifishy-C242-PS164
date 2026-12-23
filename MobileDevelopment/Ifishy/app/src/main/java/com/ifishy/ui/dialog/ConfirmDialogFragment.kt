@@ -47,6 +47,7 @@ class ConfirmDialogFragment : DialogFragment() {
 
         binding.cancel.setOnClickListener { dismiss() }
         binding.okay.setOnClickListener {
+            dismiss()
             onClickListener?.invoke()
         }
 

@@ -69,6 +69,10 @@
     <string name="tool_settings">Pengaturan</string>
     <string name="settings_nightmode">Mode Gelap</string>
     <string name="tools_logout">Keluar</string>
+    <string name="tools_delete_account">Hapus Akun</string>
+    <string name="delete_account_confirm_title">Hapus akun kamu?</string>
+    <string name="delete_account_confirm_desc">Akun dan seluruh data kamu akan dihapus permanen dan tidak dapat dikembalikan.</string>
+    <string name="delete_account_failed">Gagal menghapus akun</string>
     <string name="contact_us">Hubungi kami</string>
     <string name="tools_email">ifishyteam@gmail.com</string>
     <string name="notification">Notification</string>

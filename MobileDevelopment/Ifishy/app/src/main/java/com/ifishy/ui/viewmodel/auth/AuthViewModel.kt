@@ -8,13 +8,16 @@ import com.ifishy.data.model.auth.request.LoginRequest
 import com.ifishy.data.model.auth.request.SignUpRequest
 import com.ifishy.data.model.auth.response.LoginResponse
 import com.ifishy.data.model.auth.response.SignUpResponse
+import com.ifishy.data.model.comments.MessageResponse
 import com.ifishy.data.repository.auth.AuthRepository
 import com.ifishy.utils.ResponseState
 import com.ifishy.utils.SingleEvent
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 import javax.inject.Named
 
@@ -28,6 +31,11 @@ class AuthViewModel @Inject constructor(
 
     private val _signUpResponse = MutableLiveData<SingleEvent<ResponseState<SignUpResponse>>>()
     val signUpResponse: LiveData<SingleEvent<ResponseState<SignUpResponse>>> = _signUpResponse
+
+    private val _deleteAccountResponse =
+        MutableLiveData<SingleEvent<ResponseState<MessageResponse>>>()
+    val deleteAccountResponse: LiveData<SingleEvent<ResponseState<MessageResponse>>> =
+        _deleteAccountResponse
 
     // Modern Kotlin Flow streams for coroutine callers
     private val _loginFlow = MutableSharedFlow<ResponseState<LoginResponse>>()
@@ -52,5 +60,28 @@ class AuthViewModel @Inject constructor(
                 _signUpResponse.value = SingleEvent(state)
             }
         }
+    }
+
+    suspend fun logout(token: String) {
+        withTimeoutOrNull(LOGOUT_TIMEOUT_MS) {
+            try {
+                authRepository.logout(token)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    fun deleteAccount(token: String) {
+        viewModelScope.launch {
+            _deleteAccountResponse.value = SingleEvent(ResponseState.Loading)
+            val response = authRepository.deleteAccount(token)
+            _deleteAccountResponse.value = SingleEvent(response)
+        }
+    }
+
+    private companion object {
+        const val LOGOUT_TIMEOUT_MS = 3_000L
     }
 }

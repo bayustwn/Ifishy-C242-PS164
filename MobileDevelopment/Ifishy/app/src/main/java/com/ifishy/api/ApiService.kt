@@ -44,6 +44,12 @@ interface ApiService {
     @POST("register")
     suspend fun register(@Body userData: SignUpRequest): SignUpResponse
 
+    @POST("logout")
+    suspend fun logout(@Header("Authorization") token: String): MessageResponse
+
+    @DELETE("delete")
+    suspend fun deleteAccount(@Header("Authorization") token: String): MessageResponse
+
     @GET("articles")
     suspend fun getAllArticle(): ArticleResponse
 
